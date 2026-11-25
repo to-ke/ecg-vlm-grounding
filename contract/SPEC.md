@@ -334,3 +334,11 @@ To convert a pointing error to time and voltage, first convert the predicted poi
 ## Changes to this format
 
 Only data preparation changes this format. Every change raises `contract_version`, regenerates `schema.json` with `python -m ecgdata.contract > contract/schema.json`, and goes in a commit whose message starts with `contract:`.
+
+## Open questions for training and evaluation
+
+Data preparation needs these answers to size and shape the data. Send them to data preparation, and the answers move into this document.
+
+1. **Spec gaps.** Read this document and the examples, and run the validator on `contract/examples`. List every point where this document did not decide something and you had to choose. If you work with a coding agent, ask it to make this list.
+2. **Resolution comparison.** Which image resolutions or `max_pixels` settings will you compare, and do you want per-lead crops? If so, at what size? Full pages are 2200×1700 px. Until we hear otherwise, data preparation makes per-lead crops and one higher-resolution page.
+3. **Pool size.** Within one training arm, what is the largest number of samples of a single task you would use? Until we hear otherwise, the pools are sized so that any one task can fill a 50k-sample arm on its own.
