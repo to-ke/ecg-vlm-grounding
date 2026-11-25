@@ -27,6 +27,13 @@ PAPER_SPEED_MM_S = 25.0
 GAIN_MM_PER_MV = 10.0
 CLEAN_FLAGS = ("--store_config", "2", "--lead_bbox", "--lead_name_bbox", "--pad_inches", "0", "-r", str(RESOLUTION))
 IDENTITY = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+NOISE = 10
+EFFECT_FLAGS = ("--augment", "-rot", "0", "-noise", str(NOISE), "--deterministic_noise", "--wrinkles", "--hw_text",
+                "--random_grid_color")
+MAX_ROTATION_DEG = 4.0
+MAX_CORNER_JITTER = 0.03
+PAGE_MARGIN = 0.02
+BACKDROP = (205, 200, 190)
 TRACE_MAX_CHANNEL = 128
 HIT_RADIUS_PX = 1.5
 FLAT_SIGNAL_MV = 1e-6
@@ -126,6 +133,55 @@ def render_records(ecg_ids, out_dir: Path, seeds: dict[int, int], flags=CLEAN_FL
         shutil.rmtree(work, ignore_errors=True)
 
 
+def homography_from_points(src: np.ndarray, dst: np.ndarray) -> np.ndarray:
+    rows = []
+    for (x, y), (u, v) in zip(src, dst):
+        rows.append([x, y, 1, 0, 0, 0, -u * x, -u * y, u])
+        rows.append([0, 0, 0, x, y, 1, -v * x, -v * y, v])
+    a = np.asarray(rows, float)
+    h = np.linalg.solve(a[:, :8], a[:, 8])
+    return np.append(h, 1.0).reshape(3, 3)
+
+
+def apply_homography(h: np.ndarray, xy: np.ndarray) -> np.ndarray:
+    pts = np.c_[xy, np.ones(len(xy))] @ np.asarray(h).T
+    return pts[:, :2] / pts[:, 2:]
+
+
+def random_homography(width: int, height: int, rng: np.random.Generator) -> np.ndarray:
+    src = np.array([[0, 0], [width, 0], [width, height], [0, height]], float)
+    center = np.array([width / 2, height / 2])
+    theta = np.deg2rad(rng.uniform(-MAX_ROTATION_DEG, MAX_ROTATION_DEG))
+    rot = np.array([[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]])
+    dst = (src - center) @ rot.T + center
+    dst += rng.uniform(-MAX_CORNER_JITTER, MAX_CORNER_JITTER, size=(4, 2)) * [width, height]
+    reach = np.abs(dst - center).max(axis=0)
+    room = center * (1 - 2 * PAGE_MARGIN)
+    dst = center + (dst - center) * min(1.0, *(room / reach))
+    return homography_from_points(src, dst)
+
+
+def warp(image: Image.Image, h: np.ndarray, fill=BACKDROP) -> Image.Image:
+    inv = np.linalg.inv(h)
+    inv = inv / inv[2, 2]
+    return image.convert("RGB").transform(image.size, Image.Transform.PERSPECTIVE, tuple(inv.flatten()[:8]),
+                                          resample=Image.Resampling.BICUBIC, fillcolor=fill)
+
+
+def render_distorted(ecg_ids, out_dir: Path, seeds: dict[int, int], root: Path = PTBXL) -> list[Rendered]:
+    out = []
+    for r in render_records(ecg_ids, out_dir, seeds, flags=CLEAN_FLAGS + EFFECT_FLAGS, root=root):
+        with Image.open(r.image) as im:
+            h = random_homography(im.width, im.height, np.random.default_rng(r.render.seed))
+            warped = warp(im, h)
+        image = r.image.with_name(r.image.stem + "_d.png")
+        warped.save(image)
+        r.image.unlink()
+        render = r.render.model_copy(update={"homography": h.tolist()})
+        out.append(Rendered(r.ecg_id, image, render, r.max_fit_error_px, r.seconds))
+    return out
+
+
 def to_pixels(render: Render, panel_idx: int, t_s: np.ndarray, mv: np.ndarray) -> np.ndarray:
     p = render.panels[panel_idx]
     pts = np.stack([p.x0_px + (t_s - p.t_start_s) * p.px_per_s, p.baseline_y_px - mv * p.px_per_mv, np.ones_like(t_s)])
@@ -194,11 +250,13 @@ def main() -> None:
     ap.add_argument("--first", type=int, default=1, help="first PTB-XL ecg_id to consider")
     ap.add_argument("--overlays", type=int, default=5)
     ap.add_argument("--out", type=Path, default=DATA / "renders" / "clean_check")
+    ap.add_argument("--distort", action="store_true", help="add kit effects and a random homography")
     args = ap.parse_args()
 
     ids = [i for i in pd.read_csv(PTBXL / "ptbxl_database.csv", usecols=["ecg_id"])["ecg_id"] if i >= args.first][: args.records]
     start = time.perf_counter()
-    rendered = render_records(ids, args.out, {i: i for i in ids})
+    render = render_distorted if args.distort else render_records
+    rendered = render(ids, args.out, {i: i for i in ids})
     wall = time.perf_counter() - start
     hit = total = 0
     rows = []

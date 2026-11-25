@@ -276,13 +276,20 @@ Depends on: perception-template-samples.
 
 ## 8. `geometric-distortions-with-labels`
 
-- [ ] Depends on: 4.
-- [ ] Files: `ecgdata/render.py`, `ecgdata/tests/test_distort.py`.
-- [ ] Builds rotation and perspective applied as one homography to the image, with the same matrix written to `render.homography`, so labels move with the pixels. Non-geometric effects (paper colour, wrinkle and crease textures, handwriting) pass through unchanged. If any ECG-Image-Kit effect moves pixels in a way a homography cannot describe, this change either turns it off or bumps the contract to carry a displacement field. Decide after reading the kit's code, before building.
+- [x] Depends on: 4.
+- [x] Files: `ecgdata/render.py`, `ecgdata/tests/test_distort.py`.
+- [x] Builds rotation and perspective applied as one homography to the image, with the same matrix written to `render.homography`, so labels move with the pixels. Non-geometric effects (paper colour, wrinkle and crease textures, handwriting) pass through unchanged. If any ECG-Image-Kit effect moves pixels in a way a homography cannot describe, this change either turns it off or bumps the contract to carry a displacement field. Decide after reading the kit's code, before building.
 
-- [ ] Unit: a known homography round-trips a point to within 0.1 px.
-- [ ] Live: the trace-hit check from change 4, re-run on 50 distorted renders, stays at or above 97% (proposed). Save 10 overlays.
+- [x] Unit: a known homography round-trips a point to within 0.1 px.
+- [ ] Live: the trace-hit check from change 4, re-run on 50 distorted renders, stays at or above 97% (proposed). Save 10 overlays. **Not run to completion: Claude Code stopped the run because the machine was low on memory, and it must not be restarted without the user's go-ahead.** Command: `python -m ecgdata.render --distort --records 50 --overlays 10 --out data/renders/distorted_check`.
 - [ ] Perf: skip, no perf surface.
+
+**Change 8 notes (2026-11-25).**
+
+- Decision, made after reading the kit's code: no kit effect warps pixels non-linearly. `--augment` with `-rot 0` adds only Gaussian noise and a colour-temperature change, because crop is forced to 0 when `--lead_bbox` is set. Wrinkles, creases, and handwriting are blended over the page without moving it. So the contract does not need a displacement field.
+- The kit has no perspective warp, so `render.py` applies rotation (up to ±4°) and corner jitter (up to 3% of the page) itself, as one homography. It scales the result so the whole page stays inside the image, with a 2% margin, and fills the outside with a grey backdrop. The same matrix goes into `render.homography`.
+- Kit effects used: noise fixed at 10, colour temperature, wrinkles and creases, handwritten text, and a random grid colour. Noise is fixed low so that noise pixels cannot pass as trace pixels in the trace-hit check.
+- Unit: 5 random homographies round-trip 50 points each to within 0.1 px. A dot drawn on a page and warped lands within 0.5 px of where the matrix sends it, which confirms that Pillow's pixel convention matches the contract's. Random homographies keep all four page corners in view.
 
 ```
 /opsx:propose geometric-distortions-with-labels

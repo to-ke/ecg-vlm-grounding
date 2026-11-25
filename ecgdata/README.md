@@ -33,6 +33,12 @@ uv venv -p 3.10 ~/.venvs/ecgkit
 VIRTUAL_ENV=~/.venvs/ecgkit uv pip install -r data/vendor/ecg-image-kit/codes/ecg-image-generator/requirements.txt
 ```
 
+Distorted renders (`--distort`) also use the kit's handwriting effect, which needs a scispacy model in the kit environment:
+
+```sh
+VIRTUAL_ENV=~/.venvs/ecgkit uv pip install https://s3-us-west-2.amazonaws.com/ai2-s2-scispacy/releases/v0.5.0/en_core_sci_sm-0.5.0.tar.gz
+```
+
 `ECG_IMAGE_KIT_PYTHON` and `ECG_IMAGE_KIT_DIR` override the default paths `~/.venvs/ecgkit/bin/python` and `data/vendor/ecg-image-kit/codes/ecg-image-generator`. Run `ecgdata` itself from a separate environment with `ecgdata/requirements.txt` installed. The kit test in `tests/test_render.py` runs only where the kit is installed.
 
 To render 50 records and check the mapping: `python -m ecgdata.render --records 50 --overlays 5`.
