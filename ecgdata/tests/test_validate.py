@@ -96,3 +96,13 @@ def test_cli_exit_codes():
     assert broken.returncode == 1
     for n in range(1, 10):
         assert f"E0{n}" in broken.stdout
+
+
+def test_wrong_unit_with_reasoning_reports_e06_without_crashing(tmp_path):
+    def wrong_unit(ss):
+        for s in ss:
+            if s["sample_id"] == "ptbxl_00001__r0__interval_pr":
+                s["answer"]["unit"] = "s"
+        return ss
+
+    assert codes(_write_variant(tmp_path, wrong_unit)) == {"E06"}

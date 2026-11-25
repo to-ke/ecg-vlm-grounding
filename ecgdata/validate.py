@@ -28,7 +28,8 @@ from ecgdata.contract import (
 
 MAPPING_TOL_PX = 0.5
 CODEC_TOL_UNITS = 1
-REASONING_TOL = {"ms": 0.5, "bpm": 0.5, "mV": 0.005, None: 0.5}
+REASONING_TOL = {"mV": 0.005}
+DEFAULT_REASONING_TOL = 0.5
 
 
 class Code(str, Enum):
@@ -182,7 +183,7 @@ def check_reasoning(sample: Sample, base: Path) -> Iterator[Finding]:
     a = sample.answer
     if sample.reasoning is None or isinstance(a.value, (str, list)) or a.value is None:
         return
-    tol = REASONING_TOL[a.unit]
+    tol = REASONING_TOL.get(a.unit, DEFAULT_REASONING_TOL)
     numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", sample.reasoning.text)]
     if not any(abs(n - a.value) <= tol for n in numbers):
         yield Code.E08, f"answer value {a.value} not found in reasoning within {tol}"
