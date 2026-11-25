@@ -1,16 +1,9 @@
-"""Step 0 probe: which coordinate convention does a Qwen checkpoint emit for grounding.
-
-Run on Colab with a GPU, never locally:
-    python ecgdata/probe_qwen_coords.py --model <hf id> [--model <hf id> ...]
-
-Needs torch, transformers and pillow. Standalone on purpose, so it runs without the repo on sys.path.
-"""
-
 import argparse
 import json
 import re
 import statistics
 from pathlib import Path
+from typing import Literal
 
 from PIL import Image, ImageDraw
 
@@ -21,6 +14,10 @@ PROMPT = (
 SIZES = [(1600, 900), (900, 1400), (2200, 1700), (1280, 1280)]
 OUT = Path("probe_qwen_coords_result.json")
 HYPOTHESES = ("a_norm1000", "b_abs_original", "c_abs_resized")
+
+Shape = Literal["rect", "dot"]
+Kind = Literal["box", "point"]
+Found = dict[Shape, tuple[Kind, list[float]]]
 
 
 def make_image(w: int, h: int):
@@ -34,9 +31,8 @@ def make_image(w: int, h: int):
     return im, rect, dot
 
 
-def parse(text: str):
-    """Return {"rect": (kind, nums), "dot": (kind, nums)} matched by each object's label."""
-    found = {}
+def parse(text: str) -> Found:
+    found: Found = {}
     for m in re.finditer(r'\{[^{}]*"(bbox_2d|point_2d)"\s*:\s*\[([^\]]*)\][^{}]*\}', text):
         obj = m.group(0).lower()
         shape = "rect" if "rect" in obj else "dot" if "dot" in obj else None
@@ -51,6 +47,12 @@ def _center(box):
     return [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
 
 
+def _shape_diffs(got: list[float], want: list[float]) -> list[float]:
+    if len(got) != len(want):
+        got, want = (_center(v) if len(v) == 4 else v for v in (got, want))
+    return [abs(a - b) for a, b in zip(got, want)]
+
+
 def to_original(vals, hypothesis, size, resized):
     w, h = size
     if hypothesis == "a_norm1000":
@@ -63,19 +65,13 @@ def to_original(vals, hypothesis, size, resized):
 
 
 def score(found, rect, dot, size, resized):
-    """Mean pixel error per hypothesis. A box is compared corner by corner, a point with the shape's center."""
     truth = {"rect": list(rect), "dot": list(dot)}
     errs = {}
     for hyp in HYPOTHESES:
         diffs = []
         for shape, (kind, nums) in found.items():
             got = to_original(nums, hyp, size, resized)
-            want = truth[shape]
-            if kind == "point" and len(want) == 4:
-                want = _center(want)
-            if kind == "box" and len(want) == 2:
-                got = _center(got)
-            diffs += [abs(a - b) for a, b in zip(got, want)]
+            diffs += _shape_diffs(got, truth[shape])
         errs[hyp] = statistics.mean(diffs) if diffs else None
     scored = {k: v for k, v in errs.items() if v is not None}
     return errs, (min(scored, key=scored.get) if scored else None)

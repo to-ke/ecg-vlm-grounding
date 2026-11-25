@@ -8,7 +8,6 @@ from typing import Annotated, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field
 
 CONTRACT_VERSION = 2
-COORD_FORMAT = "qwen_norm1000"  # confirmed for Qwen3.5-4B and -9B, see contract/SPEC.md
 MODEL_GRID = 1000
 
 Pair = Annotated[list[float], Field(min_length=2, max_length=2)]
@@ -241,21 +240,21 @@ class TaskSpec:
     answer_type: AnswerType
     units: tuple[Unit | None, ...]
     targets: tuple[str, ...]
-    measured: bool = False  # answer.measure is required, otherwise it must be null
+    requires_measure: bool = False
 
 
 TASKS: dict[Task, TaskSpec] = {
     Task.layout: TaskSpec(AnswerType.label, (None,), ()),
     Task.count: TaskSpec(AnswerType.integer, (None,), ()),
     Task.rate: TaskSpec(AnswerType.bpm, (Unit.bpm,), ()),
-    Task.interval: TaskSpec(AnswerType.ms, (Unit.ms,), (), measured=True),
-    Task.amplitude: TaskSpec(AnswerType.mV, (Unit.mV,), (), measured=True),
+    Task.interval: TaskSpec(AnswerType.ms, (Unit.ms,), (), requires_measure=True),
+    Task.amplitude: TaskSpec(AnswerType.mV, (Unit.mV,), (), requires_measure=True),
     Task.comparison: TaskSpec(AnswerType.yes_no, (None,), ()),
     Task.diagnosis: TaskSpec(AnswerType.label_set, (None,), ()),
     Task.localize_box: TaskSpec(AnswerType.box, (None,), ("box",)),
     Task.point_fiducial: TaskSpec(AnswerType.point, (None,), ("point",)),
     Task.box_wave: TaskSpec(AnswerType.box, (None,), ("box",)),
-    Task.measure_steps: TaskSpec(AnswerType.steps, (Unit.ms, Unit.mV), ("point", "point"), measured=True),
+    Task.measure_steps: TaskSpec(AnswerType.steps, (Unit.ms, Unit.mV), ("point", "point"), requires_measure=True),
 }
 
 

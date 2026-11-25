@@ -157,9 +157,9 @@ def check_task(sample: Sample, base: Path) -> Iterator[Finding]:
         yield Code.E06, f"{sample.task.value} needs answer type {spec.answer_type.value}, got {a.type.value}"
     if a.unit not in spec.units:
         yield Code.E06, f"{sample.task.value} needs unit in {[u and u.value for u in spec.units]}, got {a.unit and a.unit.value}"
-    if spec.measured and a.measure is None:
+    if spec.requires_measure and a.measure is None:
         yield Code.E06, f"{sample.task.value} needs answer.measure"
-    if not spec.measured and a.measure is not None:
+    if not spec.requires_measure and a.measure is not None:
         yield Code.E06, f"{sample.task.value} must have answer.measure null, got {a.measure.value}"
     if a.measure is not None and MEASURES[a.measure].unit is not a.unit:
         unit = a.unit.value if a.unit else None
