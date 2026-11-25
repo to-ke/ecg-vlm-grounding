@@ -99,6 +99,8 @@ def run_model(model_id: str):
                             raw=raw, mean_err_px=errs, winner=winner))
         print(f"{model_id} {size[0]}x{size[1]} resized={resized[0]}x{resized[1]} winner={winner} "
               + " ".join(f"{k}={v:.1f}" if v is not None else f"{k}=n/a" for k, v in errs.items()))
+    del model
+    torch.cuda.empty_cache()
     return results
 
 
