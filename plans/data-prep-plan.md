@@ -302,13 +302,22 @@ Depends on: clean-render-with-mapping.
 
 ## 9. `gemini-rephrase-and-filter`
 
-- [ ] Depends on: 5.
-- [ ] Files: `ecgdata/gemini.py`, `ecgdata/tests/test_filter.py`, `data/gemini_cache/` (generated).
+- [x] Depends on: 5.
+- [x] Files: `ecgdata/gemini.py`, `ecgdata/tests/test_filter.py`, `data/gemini_cache/` (generated).
 - [ ] Builds the Gemini rephrasings of each template and the reasoning chains conditioned on the true measurements. Calls are cached by input hash, so reruns cost nothing. The numeric filter rejects any output whose numbers, units, lead names, or beat numbers disagree with the sample. Spend is logged per call type.
 
-- [ ] Unit: the filter rejects a seeded set of corrupted outputs (wrong number, wrong unit, wrong lead, wrong beat) and accepts clean ones.
-- [ ] Live: run on 500 samples. Report the pass rate. Manually review 50 accepted outputs and record the error count in the change notes.
-- [ ] Perf: dollars per 1k samples per call type, checked against the $400 and $600 budget lines.
+- [x] Unit: the filter rejects a seeded set of corrupted outputs (wrong number, wrong unit, wrong lead, wrong beat) and accepts clean ones.
+- [ ] Live: run on 500 samples. Report the pass rate. Manually review 50 accepted outputs and record the error count in the change notes. **Blocked: missing credential. No `GEMINI_API_KEY` is set on this machine.**
+- [ ] Perf: dollars per 1k samples per call type, checked against the $400 and $600 budget lines. **Blocked with the live run.** `data/gemini_cache/spend.jsonl` logs tokens and dollars per call when it runs.
+
+**Change 9 notes (2026-11-25).**
+
+- `gemini.py` has the filter, the cache, and a REST client for the Gemini `generateContent` API (model from `GEMINI_MODEL`, default `gemini-2.5-flash`). The client has never made a real call. It is untested until a key is available.
+- Cache: each response is stored under `data/gemini_cache/<kind>/<sha256 of model, kind and prompt>.json`, so a rerun with the same prompt makes no call.
+- Filter for rephrasings: the lead names, beat numbers (digits or ordinals), numbers with units, and bare numbers must match the template exactly.
+- Filter for reasoning: every lead and beat it names must appear in the question, the answer value must appear with its unit, and every number with a unit must be either the answer or a true measurement passed to the prompt, within 0.5 (or 0.005 mV).
+- Unit: 7 seeded corruptions (wrong beat, wrong lead, dropped beat, wrong number, wrong unit, invented measurement, missing answer) are rejected. Clean rephrasings and a clean reasoning pass. A cached response is returned without a key.
+- To run it: set `GEMINI_API_KEY`, then generate rephrasings and reasoning for 500 samples from `data/samples/perception_check`.
 
 ```
 /opsx:propose gemini-rephrase-and-filter
