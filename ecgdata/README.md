@@ -21,3 +21,18 @@ python probe_qwen_coords.py --model Qwen/Qwen3.5-4B --model Qwen/Qwen3.5-9B
 ```
 
 It writes `probe_qwen_coords_result.json` to the current folder. The recorded result is `ecgdata/probe_qwen_coords_result.json`, and `contract/SPEC.md` gives the verdict.
+
+## Rendering with ECG-Image-Kit
+
+`render.py` calls ECG-Image-Kit as a separate program, because the kit needs Python 3.10 and pins packages (spacy 3.2.6, pydantic 1) that conflict with this package. Set it up once on Linux or WSL:
+
+```sh
+git clone https://github.com/alphanumericslab/ecg-image-kit.git data/vendor/ecg-image-kit
+git -C data/vendor/ecg-image-kit checkout 27b90f5
+uv venv -p 3.10 ~/.venvs/ecgkit
+VIRTUAL_ENV=~/.venvs/ecgkit uv pip install -r data/vendor/ecg-image-kit/codes/ecg-image-generator/requirements.txt
+```
+
+`ECG_IMAGE_KIT_PYTHON` and `ECG_IMAGE_KIT_DIR` override the default paths `~/.venvs/ecgkit/bin/python` and `data/vendor/ecg-image-kit/codes/ecg-image-generator`. Run `ecgdata` itself from a separate environment with `ecgdata/requirements.txt` installed. The kit test in `tests/test_render.py` runs only where the kit is installed.
+
+To render 50 records and check the mapping: `python -m ecgdata.render --records 50 --overlays 5`.

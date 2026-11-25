@@ -1,0 +1,228 @@
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import wfdb
+from PIL import Image, ImageDraw
+
+from ecgdata.contract import Panel, Render
+from ecgdata.labels import consistent_beats, load_fiducials
+from ecgdata.sources import DATA, LEADS, PTBXL, record_id
+
+KIT_DIR = Path(os.environ.get(
+    "ECG_IMAGE_KIT_DIR", DATA / "vendor" / "ecg-image-kit" / "codes" / "ecg-image-generator"))
+KIT_PYTHON = os.environ.get("ECG_IMAGE_KIT_PYTHON", str(Path.home() / ".venvs" / "ecgkit" / "bin" / "python"))
+KIT_COMMIT = "27b90f5"
+DRIVER = Path(__file__).with_name("kit_driver.py")
+RESOLUTION = 200
+PAPER_SPEED_MM_S = 25.0
+GAIN_MM_PER_MV = 10.0
+CLEAN_FLAGS = ("--store_config", "2", "--lead_bbox", "--lead_name_bbox", "--pad_inches", "0", "-r", str(RESOLUTION))
+IDENTITY = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+TRACE_MAX_CHANNEL = 128
+HIT_RADIUS_PX = 1.5
+FLAT_SIGNAL_MV = 1e-6
+
+
+@dataclass(frozen=True)
+class Rendered:
+    ecg_id: int
+    image: Path
+    render: Render
+    max_fit_error_px: float
+    seconds: float
+
+
+def standard_lead(name: str) -> str:
+    return {"AVR": "aVR", "AVL": "aVL", "AVF": "aVF"}.get(name.upper(), name.upper())
+
+
+def load_signal(ecg_id: int, root: Path = PTBXL) -> tuple[np.ndarray, list[str], float]:
+    rec = wfdb.rdrecord(str(root / "records500" / f"{ecg_id // 1000 * 1000:05d}" / f"{record_id(ecg_id)}_hr"))
+    return rec.p_signal, [standard_lead(n) for n in rec.sig_name], float(rec.fs)
+
+
+def fit_panel(lead: str, start: int, end: int, plotted: np.ndarray, signal: np.ndarray, fs: float) -> tuple[Panel, float]:
+    t = (start + np.arange(end - start)) / fs
+    v = signal[start:end]
+    rows, cols = plotted[:, 0], plotted[:, 1]
+    px_per_s, x_at_zero = np.polyfit(t, cols, 1)
+    if np.ptp(v) > FLAT_SIGNAL_MV:
+        slope, baseline = np.polyfit(v, rows, 1)
+        px_per_mv = -slope
+    else:
+        px_per_mv = px_per_s * GAIN_MM_PER_MV / PAPER_SPEED_MM_S
+        baseline = float(np.mean(rows + v * px_per_mv))
+    error = max(np.abs(x_at_zero + px_per_s * t - cols).max(), np.abs(baseline - px_per_mv * v - rows).max())
+    panel = Panel(
+        lead=lead, t_start_s=start / fs, t_end_s=end / fs, x0_px=float(x_at_zero + px_per_s * start / fs),
+        px_per_s=float(px_per_s), baseline_y_px=float(baseline), px_per_mv=float(px_per_mv),
+    )
+    return panel, float(error)
+
+
+def render_from_kit_json(kit: dict, signal: np.ndarray, leads: list[str], fs: float, seed: int) -> tuple[Render, float]:
+    fitted = [
+        fit_panel(p["lead_name"], p["start_sample"], p["end_sample"], np.asarray(p["plotted_pixels"], float),
+                  signal[:, leads.index(p["lead_name"])], fs)
+        for p in kit["leads"]
+    ]
+    render = Render(
+        renderer="ecg-image-kit", renderer_version=KIT_COMMIT, seed=seed,
+        paper_speed_mm_s=PAPER_SPEED_MM_S, gain_mm_per_mv=GAIN_MM_PER_MV,
+        panels=[p for p, _ in fitted], homography=IDENTITY,
+    )
+    return render, max(e for _, e in fitted)
+
+
+def run_kit(jobs: list[dict]) -> dict[str, float]:
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as f:
+        f.writelines(json.dumps(j) + "\n" for j in jobs)
+    try:
+        proc = subprocess.run([KIT_PYTHON, str(DRIVER), f.name], cwd=KIT_DIR, capture_output=True, text=True,
+                              env={**os.environ, "PYTHONPATH": str(KIT_DIR), "TF_CPP_MIN_LOG_LEVEL": "3"})
+    finally:
+        os.unlink(f.name)
+    if proc.returncode != 0:
+        raise RuntimeError(f"ECG-Image-Kit failed:\n{proc.stderr[-3000:]}")
+    done = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith('{"id"')]
+    return {d["id"]: d["seconds"] for d in done}
+
+
+def render_records(ecg_ids, out_dir: Path, seeds: dict[int, int], flags=CLEAN_FLAGS, root: Path = PTBXL) -> list[Rendered]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="ecgkit_"))
+    try:
+        jobs = []
+        for ecg_id in ecg_ids:
+            job_dir = work / str(ecg_id)
+            (job_dir / "out").mkdir(parents=True)
+            src = root / "records500" / f"{ecg_id // 1000 * 1000:05d}" / f"{record_id(ecg_id)}_hr"
+            for ext in (".dat", ".hea"):
+                shutil.copy(src.with_suffix(ext), job_dir / f"{record_id(ecg_id)}_hr{ext}")
+            stem = job_dir / f"{record_id(ecg_id)}_hr"
+            jobs.append({"id": str(ecg_id), "dat": f"{stem}.dat", "hea": f"{stem}.hea",
+                         "out_dir": str(job_dir / "out"), "seed": seeds[ecg_id], "flags": list(flags)})
+        seconds = run_kit(jobs)
+        results = []
+        for ecg_id in ecg_ids:
+            kit_out = work / str(ecg_id) / "out" / f"{record_id(ecg_id)}_hr-0"
+            kit = json.loads(kit_out.with_suffix(".json").read_text(encoding="utf-8"))
+            signal, leads, fs = load_signal(ecg_id, root)
+            render, error = render_from_kit_json(kit, signal, leads, fs, seeds[ecg_id])
+            image = out_dir / f"{record_id(ecg_id)}_s{seeds[ecg_id]}.png"
+            shutil.move(kit_out.with_suffix(".png"), image)
+            results.append(Rendered(ecg_id, image, render, error, seconds[str(ecg_id)]))
+        return results
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def to_pixels(render: Render, panel_idx: int, t_s: np.ndarray, mv: np.ndarray) -> np.ndarray:
+    p = render.panels[panel_idx]
+    pts = np.stack([p.x0_px + (t_s - p.t_start_s) * p.px_per_s, p.baseline_y_px - mv * p.px_per_mv, np.ones_like(t_s)])
+    mapped = np.asarray(render.homography) @ pts
+    return (mapped[:2] / mapped[2]).T
+
+
+def trace_mask(image: np.ndarray) -> np.ndarray:
+    return image[..., :3].max(axis=-1) < TRACE_MAX_CHANNEL
+
+
+def hits(mask: np.ndarray, xy: np.ndarray, radius: float = HIT_RADIUS_PX) -> np.ndarray:
+    h, w = mask.shape
+    reach = int(np.ceil(radius))
+    out = np.zeros(len(xy), bool)
+    base = np.floor(xy).astype(int)
+    for dy in range(-reach, reach + 1):
+        for dx in range(-reach, reach + 1):
+            px, py = base[:, 0] + dx, base[:, 1] + dy
+            inside = (px >= 0) & (px < w) & (py >= 0) & (py < h)
+            near = np.hypot(px + 0.5 - xy[:, 0], py + 0.5 - xy[:, 1]) <= radius
+            dark = np.zeros(len(xy), bool)
+            dark[inside] = mask[py[inside], px[inside]]
+            out |= inside & near & dark
+    return out
+
+
+def trace_hit_rate(image: np.ndarray, render: Render, signal: np.ndarray, leads: list[str], fs: float,
+                   step: int = 10) -> tuple[int, int]:
+    mask = trace_mask(image)
+    hit = total = 0
+    for i, p in enumerate(render.panels):
+        idx = np.arange(round(p.t_start_s * fs), round(p.t_end_s * fs), step)
+        xy = to_pixels(render, i, idx / fs, signal[idx, leads.index(p.lead)])
+        h = hits(mask, xy)
+        hit, total = hit + int(h.sum()), total + len(h)
+    return hit, total
+
+
+def draw_overlay(image_path: Path, points: list[tuple[float, float, str]], out: Path) -> None:
+    im = Image.open(image_path).convert("RGB")
+    d = ImageDraw.Draw(im)
+    colors = {"p_onset": (0, 160, 0), "qrs_onset": (0, 0, 255), "r_peak": (255, 0, 255),
+              "qrs_offset": (0, 200, 255), "t_offset": (255, 140, 0)}
+    for x, y, feature in points:
+        c = colors.get(feature, (0, 0, 0))
+        d.ellipse((x - 4, y - 4, x + 4, y + 4), outline=c, width=2)
+    im.save(out)
+
+
+def fiducial_points(render: Render, fiducials: pd.DataFrame, signal: np.ndarray, leads: list[str], fs: float):
+    points = []
+    for i, p in enumerate(render.panels):
+        f = fiducials[(fiducials["lead"] == p.lead) & (fiducials["t_s"] >= p.t_start_s) & (fiducials["t_s"] < p.t_end_s)]
+        if f.empty:
+            continue
+        t = f["t_s"].to_numpy()
+        mv = signal[np.round(t * fs).astype(int), leads.index(p.lead)]
+        points += [(x, y, feat) for (x, y), feat in zip(to_pixels(render, i, t, mv), f["feature"])]
+    return points
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Render PTB-XL records with ECG-Image-Kit and check the mapping.")
+    ap.add_argument("--records", type=int, default=50)
+    ap.add_argument("--first", type=int, default=1, help="first PTB-XL ecg_id to consider")
+    ap.add_argument("--overlays", type=int, default=5)
+    ap.add_argument("--out", type=Path, default=DATA / "renders" / "clean_check")
+    args = ap.parse_args()
+
+    ids = [i for i in pd.read_csv(PTBXL / "ptbxl_database.csv", usecols=["ecg_id"])["ecg_id"] if i >= args.first][: args.records]
+    start = time.perf_counter()
+    rendered = render_records(ids, args.out, {i: i for i in ids})
+    wall = time.perf_counter() - start
+    hit = total = 0
+    rows = []
+    for r in rendered:
+        signal, leads, fs = load_signal(r.ecg_id)
+        image = np.asarray(Image.open(r.image).convert("RGB"))
+        h, t = trace_hit_rate(image, r.render, signal, leads, fs)
+        hit, total = hit + h, total + t
+        rows.append({"ecg_id": r.ecg_id, "hit_rate": h / t, "max_fit_error_px": r.max_fit_error_px,
+                     "px_per_s": r.render.panels[0].px_per_s, "px_per_mv": r.render.panels[0].px_per_mv})
+        (args.out / f"{r.image.stem}.render.json").write_text(r.render.model_dump_json(indent=1), encoding="utf-8")
+    for r in rendered[: args.overlays]:
+        signal, leads, fs = load_signal(r.ecg_id)
+        fid = load_fiducials(r.ecg_id)
+        keep = consistent_beats(fid)
+        fid = fid.set_index(["ecg_id", "lead", "beat"]).loc[keep].reset_index()
+        draw_overlay(r.image, fiducial_points(r.render, fid, signal, leads, fs), args.out / f"{r.image.stem}.overlay.png")
+    report = pd.DataFrame(rows)
+    report.to_csv(args.out / "trace_hit.csv", index=False)
+    print(report.describe().round(4).to_string())
+    print(f"trace hit: {hit}/{total} = {hit / total:.4%} within {HIT_RADIUS_PX} px")
+    print(f"render time: {wall:.1f} s wall for {len(ids)} records, kit per record median "
+          f"{np.median([r.seconds for r in rendered]):.2f} s")
+
+
+if __name__ == "__main__":
+    main()

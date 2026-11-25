@@ -168,13 +168,22 @@ Depends on: ecg-data-contract.
 
 ## 4. `clean-render-with-mapping`
 
-- [ ] Depends on: 1, for the `render` block.
-- [ ] Files: `ecgdata/render.py`, `ecgdata/tests/test_render.py`.
-- [ ] Builds a wrapper that renders one PTB-XL record as a standard 12-lead page with ECG-Image-Kit, with no geometric distortion, and writes the per-panel mapping and an identity homography. Before writing it, read ECG-Image-Kit's lead-bbox and config output to see whether it already exposes panel geometry. If it does not, compute the geometry from its layout parameters.
+- [x] Depends on: 1, for the `render` block.
+- [x] Files: `ecgdata/render.py`, `ecgdata/kit_driver.py`, `ecgdata/tests/test_render.py`.
+- [x] Builds a wrapper that renders one PTB-XL record as a standard 12-lead page with ECG-Image-Kit, with no geometric distortion, and writes the per-panel mapping and an identity homography. Before writing it, read ECG-Image-Kit's lead-bbox and config output to see whether it already exposes panel geometry. If it does not, compute the geometry from its layout parameters.
 
-- [ ] Unit: a synthetic signal with spikes at known times. The mapped spike positions land on the dark pixels.
-- [ ] Live (trace-hit check): on 50 real records, map every 10th signal sample and check that at least 99% fall within 1.5 px of a trace-coloured pixel. Both thresholds are proposals. Save 5 overlays of mapped fiducials for a visual look.
-- [ ] Perf: seconds per render on Colab CPU. This sets whether 50k samples are practical. Measure it, then decide.
+- [x] Unit: a synthetic signal with spikes at known times. The mapped spike positions land on the dark pixels.
+- [x] Live (trace-hit check): on 50 real records, map every 10th signal sample and check that at least 99% fall within 1.5 px of a trace-coloured pixel. Both thresholds are proposals. Save 5 overlays of mapped fiducials for a visual look.
+- [ ] Perf: seconds per render on Colab CPU. This sets whether 50k samples are practical. Measure it, then decide. Not measured on Colab. Measured locally instead (WSL, one process, 20-core machine): 2.92 s per record median, after a one-time kit start of about 20 s.
+
+**Change 4 notes (run 2026-11-25).**
+
+- ECG-Image-Kit does expose panel geometry. With `--lead_bbox --store_config 2` it writes a JSON with each lead's name, `start_sample`, `end_sample`, and `plotted_pixels`, the pixel of every plotted sample. `render.py` fits each panel's `x0_px`, `px_per_s`, `baseline_y_px`, and `px_per_mv` from those pixels and the PTB-XL signal, and records the largest fit error.
+- The kit runs in its own Python 3.10 environment through `kit_driver.py`, which loads the kit once and renders a list of jobs. Single-file runs in the kit never apply `--seed`, so the driver seeds `random`, NumPy, and imgaug before each job.
+- Clean page: 2200×1700 px at 200 dpi, a 3×4 grid of 2.5 s panels plus a 10 s lead II rhythm strip, calibration pulse on, red grid. Panel order in `render.panels` follows the kit: rows bottom to top, with the rhythm strip last.
+- Unit: the fit recovers a known mapping, and a synthetic 12-lead record with 1 mV spikes, rendered by the kit, has every mapped spike tip on a dark pixel and no point 0.5 mV off the trace on one.
+- Live: 50 PTB-XL records (ecg_id 1 to 50). 100,000 of 100,000 mapped samples (every 10th) are within 1.5 px of a trace pixel. The largest fit error is 0.008 px, which is the kit's 2-decimal rounding of `plotted_pixels`. Every record has 196.85 px/s and 78.73 to 78.74 px/mV, as 25 mm/s and 10 mm/mV at 200 dpi predict. Five fiducial overlays are in `data/renders/clean_check/`, and R peaks, QRS onsets, and QRS offsets sit on the trace.
+- At 2.9 s per record on one process, 25,000 renders take about 20 hours, or about 1 hour across 20 processes.
 
 ```
 /opsx:propose clean-render-with-mapping
