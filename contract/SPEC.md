@@ -337,8 +337,10 @@ Only data preparation changes this format. Every change raises `contract_version
 
 ## Open questions for training and evaluation
 
-Data preparation needs these answers to size and shape the data. Send them to data preparation, and the answers move into this document.
+Data preparation needs these answers to size and shape the data.
 
-1. **Spec gaps.** Read this document and the examples, and run the validator on `contract/examples`. List every point where this document did not decide something and you had to choose. If you work with a coding agent, ask it to make this list.
+Write the answers in `contract/ANSWERS.md`. Training and evaluation own that file, and data preparation only reads it, so both sides can work on main without conflicts. For each question, give the question number, the answer, and the date. Data preparation then moves each decision into this document. A coding agent can do this step: it reads this section, asks you the questions it cannot answer from your training code, and writes the file.
+
+1. **Spec gaps.** Read this document and the examples, and run the validator on `contract/examples`. List every point where this document did not decide something and you had to choose, with what you chose. If you work with a coding agent, ask it to make this list.
 2. **Resolution comparison.** Which image resolutions or `max_pixels` settings will you compare, and do you want per-lead crops? If so, at what size? Full pages are 2200×1700 px. Until we hear otherwise, data preparation makes per-lead crops and one higher-resolution page.
 3. **Pool size.** Within one training arm, what is the largest number of samples of a single task you would use? Until we hear otherwise, the pools are sized so that any one task can fill a 50k-sample arm on its own.
