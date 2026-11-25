@@ -130,13 +130,22 @@ Depends on: ecg-data-contract.
 
 ## 3. `ptbxl-plus-agreed-labels`
 
-- [ ] Depends on: 1, for units and field names.
-- [ ] Files: `ecgdata/labels.py`, `ecgdata/tests/test_labels.py`, `data/labels/` (generated).
-- [ ] Builds the per-record measurement table (PR, QRS, QT/QTc, RR, amplitudes) from PTB-XL+. A value is kept only when at least 2 of Uni-G, 12SL, and ECGDeli agree within ±20 ms (intervals) or ±0.05 mV (amplitudes), and the stored value is the mean of the agreeing algorithms. It also extracts ECGDeli per-beat, per-lead fiducials (P onset, QRS onset/offset, T end) in seconds.
+- [x] Depends on: 1, for units and field names.
+- [x] Files: `ecgdata/sources.py`, `ecgdata/labels.py`, `ecgdata/tests/test_labels.py`, `data/labels/` (generated).
+- [x] Builds the per-record measurement table (PR, QRS, QT/QTc, RR, amplitudes) from PTB-XL+. A value is kept only when at least 2 of Uni-G, 12SL, and ECGDeli agree within ±20 ms (intervals) or ±0.05 mV (amplitudes), and the stored value is the mean of the agreeing algorithms. It also extracts ECGDeli per-beat, per-lead fiducials (P onset, QRS onset/offset, T end) in seconds.
 
-- [ ] Unit: fixtures with 3 algorithms agreeing, 2 agreeing, and none agreeing. Each one keeps or drops as expected at ±20 ms and ±0.05 mV.
-- [ ] Live: on full PTB-XL, report the retention rate per measurement and per diagnostic superclass. A superclass that drops below about 50% retention is flagged. That would bias the pool toward normal ECGs, and the bias belongs in the paper.
+- [x] Unit: fixtures with 3 algorithms agreeing, 2 agreeing, and none agreeing. Each one keeps or drops as expected at ±20 ms and ±0.05 mV.
+- [x] Live: on full PTB-XL, report the retention rate per measurement and per diagnostic superclass. A superclass that drops below about 50% retention is flagged. That would bias the pool toward normal ECGs, and the bias belongs in the paper.
 - [ ] Perf: skip, no perf surface.
+
+**Change 3 notes (run 2026-11-25).**
+
+- Output: `data/labels/measurements.parquet` (1,416,935 rows: 21,799 records × RR, PR, QRS, QT, QTc globally and P, R, S, T, ST amplitude per lead), `data/labels/retention.csv`, and `data/labels/fiducials/*.parquet` (38.2M points, 21,795 records with ECGDeli files). Build with `python -m ecgdata.labels`.
+- Retention: no measure or superclass falls below 50%. PR has the largest gap: 92% of NORM records keep a PR value, against 71–77% of MI, STTC, CD, and HYP. The pool leans toward normal PR values, and the dataset card must say so.
+- Agreement comes almost entirely from 12SL and Uni-G for intervals. ECGDeli's global intervals are the maximum across leads, about 100 ms longer, so it rarely agrees.
+- QTc is computed by Bazett's formula from the agreed QT and RR. Only 12SL and Uni-G report a corrected QT, and each may use its own formula.
+- Records with no P wave can agree on a P amplitude of 0 mV. Change 5 must not ask P-wave questions on such records.
+- Fiducials: beats are anchored on R peaks. Features before the R peak join the next R peak, and features after it join the previous one. 97.3% of beats have no feature more than 20 ms out of time order. `consistent_beats` returns them, and grounding targets (change 7) must use only those beats.
 
 ```
 /opsx:propose ptbxl-plus-agreed-labels
