@@ -35,14 +35,20 @@ def make_image(w: int, h: int):
 
 
 def parse(text: str):
-    box = point = None
-    for m in re.finditer(r'"(bbox_2d|point_2d)"\s*:\s*\[([^\]]*)\]', text):
+    """Return {"rect": (kind, nums), "dot": (kind, nums)} matched by each object's label."""
+    found = {}
+    for m in re.finditer(r'\{[^{}]*"(bbox_2d|point_2d)"\s*:\s*\[([^\]]*)\][^{}]*\}', text):
+        obj = m.group(0).lower()
+        shape = "rect" if "rect" in obj else "dot" if "dot" in obj else None
         nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", m.group(2))]
-        if m.group(1) == "bbox_2d" and box is None and len(nums) == 4:
-            box = nums
-        if m.group(1) == "point_2d" and point is None and len(nums) == 2:
-            point = nums
-    return box, point
+        kind = "box" if m.group(1) == "bbox_2d" else "point"
+        if shape and shape not in found and len(nums) == (4 if kind == "box" else 2):
+            found[shape] = (kind, nums)
+    return found
+
+
+def _center(box):
+    return [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
 
 
 def to_original(vals, hypothesis, size, resized):
@@ -56,15 +62,21 @@ def to_original(vals, hypothesis, size, resized):
     return [v * (sx if i % 2 == 0 else sy) for i, v in enumerate(vals)]
 
 
-def score(box, point, rect, dot, size, resized):
+def score(found, rect, dot, size, resized):
+    """Mean pixel error per hypothesis. A box is compared corner by corner, a point with the shape's center."""
+    truth = {"rect": list(rect), "dot": list(dot)}
     errs = {}
     for hyp in HYPOTHESES:
-        pairs = []
-        if box:
-            pairs += list(zip(to_original(box, hyp, size, resized), rect))
-        if point:
-            pairs += list(zip(to_original(point, hyp, size, resized), dot))
-        errs[hyp] = statistics.mean(abs(a - b) for a, b in pairs) if pairs else None
+        diffs = []
+        for shape, (kind, nums) in found.items():
+            got = to_original(nums, hyp, size, resized)
+            want = truth[shape]
+            if kind == "point" and len(want) == 4:
+                want = _center(want)
+            if kind == "box" and len(want) == 2:
+                got = _center(got)
+            diffs += [abs(a - b) for a, b in zip(got, want)]
+        errs[hyp] = statistics.mean(diffs) if diffs else None
     scored = {k: v for k, v in errs.items() if v is not None}
     return errs, (min(scored, key=scored.get) if scored else None)
 
@@ -93,8 +105,7 @@ def run_model(model_id: str):
         resized = (gw * cell, gh * cell)
         out = model.generate(**inputs, max_new_tokens=256, do_sample=False)
         raw = processor.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
-        box, point = parse(raw)
-        errs, winner = score(box, point, rect, dot, size, resized)
+        errs, winner = score(parse(raw), rect, dot, size, resized)
         results.append(dict(size=size, truth=dict(rect=rect, dot=dot), resized=resized,
                             raw=raw, mean_err_px=errs, winner=winner))
         print(f"{model_id} {size[0]}x{size[1]} resized={resized[0]}x{resized[1]} winner={winner} "
