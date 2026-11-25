@@ -294,13 +294,14 @@ The contract has no system prompt.
 
 Train on samples with `split` equal to `train`. Use `val` to choose checkpoints, and `test` only for the final evaluation. Group members, scans with `render: null`, and rephrased questions are ordinary samples. They need no special handling in training.
 
-The contract does not decide the following. Training chooses them:
+The proposal already fixes some training choices, and the contract follows it:
 
-- Whether to train with `reasoning`, and on what share of the samples that have it.
-- Thinking mode and how the chat template handles it. The coordinate probe ran with thinking off.
-- The image resolution passed to Qwen, such as `min_pixels` and `max_pixels`. A full page is 2200×1700 px. Coordinates in model units do not depend on this choice.
-- Loss masking, for example computing the loss on the assistant turn only.
-- How to sample across tasks, wordings, and groups.
+- **Thinking mode is off** for training and scoring. The coordinate probe also ran with thinking off.
+- **Reasoning is an ablation, not a per-sample choice.** The Gemini comparison has three settings: template questions only, rephrased questions, and rephrased questions plus reasoning. A run either uses `reasoning` on every sample that has it, or on none. For the first two settings, filter on `question.wording` and drop `reasoning`.
+- **Resolution is an ablation.** The proposal compares full pages with per-lead crops and higher pixel budgets. The contract allows any image size, and coordinates in model units do not depend on `min_pixels` or `max_pixels`. A full page is 2200×1700 px.
+- **Task mix is the three training arms**: diagnosis only, perception only, and perception then diagnosis, each with the same total number of samples.
+
+Training decides the rest, such as loss masking, the pixel budgets to compare, and the ratios inside each arm.
 
 ## Scoring
 
