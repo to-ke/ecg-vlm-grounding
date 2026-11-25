@@ -223,13 +223,20 @@ Depends on: ptbxl-split-manifest, ptbxl-plus-agreed-labels, clean-render-with-ma
 
 ## 6. `pilot-question-set`
 
-- [ ] Depends on: 5.
-- [ ] Files: `data/pilot/` (generated) and a short `contract/PILOT.md`.
-- [ ] Builds a frozen set of 100–200 questions from about 50 test-fold records, with every perception task present and clean renders only. This is the proposal's first milestone, and it gives the partner real data for zero-shot runs.
+- [x] Depends on: 5.
+- [x] Files: `ecgdata/pilot.py`, `contract/pilot/` (the frozen set, committed), and `contract/PILOT.md`.
+- [x] Builds a frozen set of 100–200 questions from about 50 test-fold records, with every perception task present and clean renders only. This is the proposal's first milestone, and it gives the partner real data for zero-shot runs.
 
-- [ ] Live: validator passes. Every task has at least 10 questions. All records are in test folds and none are excluded. The set's sha256 is recorded in `PILOT.md`.
-- [ ] Live: the partner runs one model on it end to end and gets a score table without editing the data.
+- [x] Live: validator passes. Every task has at least 10 questions. All records are in test folds and none are excluded. The set's sha256 is recorded in `PILOT.md`.
+- [ ] Live: the partner runs one model on it end to end and gets a score table without editing the data. **Blocked: needs the training/eval partner.**
 - [ ] Perf: skip, no perf surface.
+
+**Change 6 notes (run 2026-11-25).**
+
+- Build: `python -m ecgdata.pilot`. 175 questions, 25 per task, from 50 records. Validator: 0 issues with `--manifest`. Every record is in the test split and none is excluded. Hashes are in `contract/PILOT.md`.
+- The frozen set is committed in `contract/pilot/` (19 MB, 50 PNGs), not in `data/pilot/`. `data/` is git-ignored, and the partner should only need to clone.
+- Only 83 of 2,198 test records are not excluded, because ECGBench uses most of fold 10. The pilot uses 50 of them. Later test sets that also need non-excluded test records draw from the same 83.
+- 20 of the 25 comparison answers are "no". `PILOT.md` gives that 80% baseline.
 
 ```
 /opsx:propose pilot-question-set
