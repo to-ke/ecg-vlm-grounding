@@ -1,0 +1,656 @@
+{
+  "$defs": {
+    "Answer": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/AnswerType"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unit"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "value",
+        "unit",
+        "text"
+      ],
+      "title": "Answer",
+      "type": "object"
+    },
+    "AnswerType": {
+      "enum": [
+        "label",
+        "integer",
+        "bpm",
+        "ms",
+        "mV",
+        "yes_no",
+        "label_set",
+        "box",
+        "point",
+        "steps"
+      ],
+      "title": "AnswerType",
+      "type": "string"
+    },
+    "BoxRef": {
+      "additionalProperties": false,
+      "properties": {
+        "t_start_s": {
+          "title": "T Start S",
+          "type": "number"
+        },
+        "t_end_s": {
+          "title": "T End S",
+          "type": "number"
+        },
+        "mv_min": {
+          "title": "Mv Min",
+          "type": "number"
+        },
+        "mv_max": {
+          "title": "Mv Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "t_start_s",
+        "t_end_s",
+        "mv_min",
+        "mv_max"
+      ],
+      "title": "BoxRef",
+      "type": "object"
+    },
+    "BoxTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "box",
+          "title": "Kind",
+          "type": "string"
+        },
+        "panel": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Panel"
+        },
+        "lead": {
+          "title": "Lead",
+          "type": "string"
+        },
+        "beat": {
+          "minimum": 1,
+          "title": "Beat",
+          "type": "integer"
+        },
+        "feature": {
+          "title": "Feature",
+          "type": "string"
+        },
+        "box_px": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Box Px",
+          "type": "array"
+        },
+        "signal_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoxRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "panel",
+        "lead",
+        "beat",
+        "feature",
+        "box_px"
+      ],
+      "title": "BoxTarget",
+      "type": "object"
+    },
+    "Dataset": {
+      "enum": [
+        "ptbxl",
+        "ludb",
+        "ecg_image_db"
+      ],
+      "title": "Dataset",
+      "type": "string"
+    },
+    "Group": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "title": "Group Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/GroupKind"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "edit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Edit"
+        }
+      },
+      "required": [
+        "group_id",
+        "kind",
+        "role"
+      ],
+      "title": "Group",
+      "type": "object"
+    },
+    "GroupKind": {
+      "enum": [
+        "counterfactual",
+        "consistency"
+      ],
+      "title": "GroupKind",
+      "type": "string"
+    },
+    "ImageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "width_px": {
+          "exclusiveMinimum": 0,
+          "title": "Width Px",
+          "type": "integer"
+        },
+        "height_px": {
+          "exclusiveMinimum": 0,
+          "title": "Height Px",
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "width_px",
+        "height_px",
+        "sha256"
+      ],
+      "title": "ImageRef",
+      "type": "object"
+    },
+    "Panel": {
+      "additionalProperties": false,
+      "properties": {
+        "lead": {
+          "title": "Lead",
+          "type": "string"
+        },
+        "t_start_s": {
+          "title": "T Start S",
+          "type": "number"
+        },
+        "t_end_s": {
+          "title": "T End S",
+          "type": "number"
+        },
+        "x0_px": {
+          "title": "X0 Px",
+          "type": "number"
+        },
+        "px_per_s": {
+          "exclusiveMinimum": 0,
+          "title": "Px Per S",
+          "type": "number"
+        },
+        "baseline_y_px": {
+          "title": "Baseline Y Px",
+          "type": "number"
+        },
+        "px_per_mv": {
+          "exclusiveMinimum": 0,
+          "title": "Px Per Mv",
+          "type": "number"
+        }
+      },
+      "required": [
+        "lead",
+        "t_start_s",
+        "t_end_s",
+        "x0_px",
+        "px_per_s",
+        "baseline_y_px",
+        "px_per_mv"
+      ],
+      "title": "Panel",
+      "type": "object"
+    },
+    "PointRef": {
+      "additionalProperties": false,
+      "properties": {
+        "t_s": {
+          "title": "T S",
+          "type": "number"
+        },
+        "mv": {
+          "title": "Mv",
+          "type": "number"
+        }
+      },
+      "required": [
+        "t_s",
+        "mv"
+      ],
+      "title": "PointRef",
+      "type": "object"
+    },
+    "PointTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "point",
+          "title": "Kind",
+          "type": "string"
+        },
+        "panel": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Panel"
+        },
+        "lead": {
+          "title": "Lead",
+          "type": "string"
+        },
+        "beat": {
+          "minimum": 1,
+          "title": "Beat",
+          "type": "integer"
+        },
+        "feature": {
+          "title": "Feature",
+          "type": "string"
+        },
+        "xy_px": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Xy Px",
+          "type": "array"
+        },
+        "signal_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PointRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "panel",
+        "lead",
+        "beat",
+        "feature",
+        "xy_px"
+      ],
+      "title": "PointTarget",
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "template_id": {
+          "title": "Template Id",
+          "type": "string"
+        },
+        "wording": {
+          "$ref": "#/$defs/Wording"
+        }
+      },
+      "required": [
+        "text",
+        "template_id",
+        "wording"
+      ],
+      "title": "Question",
+      "type": "object"
+    },
+    "Reasoning": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "origin": {
+          "const": "gemini",
+          "title": "Origin",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "origin"
+      ],
+      "title": "Reasoning",
+      "type": "object"
+    },
+    "Render": {
+      "additionalProperties": false,
+      "properties": {
+        "renderer": {
+          "title": "Renderer",
+          "type": "string"
+        },
+        "renderer_version": {
+          "title": "Renderer Version",
+          "type": "string"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "paper_speed_mm_s": {
+          "title": "Paper Speed Mm S",
+          "type": "number"
+        },
+        "gain_mm_per_mv": {
+          "title": "Gain Mm Per Mv",
+          "type": "number"
+        },
+        "panels": {
+          "items": {
+            "$ref": "#/$defs/Panel"
+          },
+          "title": "Panels",
+          "type": "array"
+        },
+        "homography": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Homography",
+          "type": "array"
+        }
+      },
+      "required": [
+        "renderer",
+        "renderer_version",
+        "seed",
+        "paper_speed_mm_s",
+        "gain_mm_per_mv",
+        "panels",
+        "homography"
+      ],
+      "title": "Render",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset": {
+          "$ref": "#/$defs/Dataset"
+        },
+        "record_id": {
+          "title": "Record Id",
+          "type": "string"
+        },
+        "patient_id": {
+          "title": "Patient Id",
+          "type": "string"
+        },
+        "strat_fold": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Strat Fold"
+        },
+        "split": {
+          "$ref": "#/$defs/Split"
+        }
+      },
+      "required": [
+        "dataset",
+        "record_id",
+        "patient_id",
+        "strat_fold",
+        "split"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "Split": {
+      "enum": [
+        "train",
+        "val",
+        "test"
+      ],
+      "title": "Split",
+      "type": "string"
+    },
+    "Task": {
+      "enum": [
+        "layout",
+        "count",
+        "rate",
+        "interval",
+        "amplitude",
+        "comparison",
+        "localize_box",
+        "point_fiducial",
+        "box_wave",
+        "measure_steps",
+        "diagnosis"
+      ],
+      "title": "Task",
+      "type": "string"
+    },
+    "Wording": {
+      "enum": [
+        "template",
+        "gemini_rephrase"
+      ],
+      "title": "Wording",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "sample_id": {
+      "title": "Sample Id",
+      "type": "string"
+    },
+    "contract_version": {
+      "const": 1,
+      "title": "Contract Version",
+      "type": "integer"
+    },
+    "image": {
+      "$ref": "#/$defs/ImageRef"
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "task": {
+      "$ref": "#/$defs/Task"
+    },
+    "question": {
+      "$ref": "#/$defs/Question"
+    },
+    "answer": {
+      "$ref": "#/$defs/Answer"
+    },
+    "targets": {
+      "default": [],
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "box": "#/$defs/BoxTarget",
+            "point": "#/$defs/PointTarget"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/PointTarget"
+          },
+          {
+            "$ref": "#/$defs/BoxTarget"
+          }
+        ]
+      },
+      "title": "Targets",
+      "type": "array"
+    },
+    "reasoning": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Reasoning"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "render": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Render"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "group": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Group"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "tags": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    }
+  },
+  "required": [
+    "sample_id",
+    "contract_version",
+    "image",
+    "source",
+    "task",
+    "question",
+    "answer",
+    "render"
+  ],
+  "title": "Sample",
+  "type": "object"
+}
