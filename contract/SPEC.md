@@ -55,7 +55,25 @@ The model format rounds. On a full page 2200 px wide, one unit in x is 2.2 px, w
 
 Qwen resizes images internally. The 0 to 1000 values are relative to the image size, so the resize does not change them.
 
-**The 0 to 1000 format is provisional.** It is the format the Qwen3-VL report documents. It is not yet confirmed for the Qwen3.5 checkpoints we train. `ecgdata/probe_qwen_coords.py` settles the question on Colab. If the probe shows another format, `contract_version` goes up, and `answer.text` changes. `targets` stays the same.
+**The 0 to 1000 format is confirmed for `Qwen/Qwen3.5-4B` and `Qwen/Qwen3.5-9B`.** `ecgdata/probe_qwen_coords.py` showed each model a synthetic image with a red rectangle and a blue dot, at four sizes (1600×900, 900×1400, 2200×1700, 1280×1280). The prompt was "Locate the red rectangle and the blue dot, output their bbox_2d and point_2d coordinates in JSON format." Decoding was greedy, with thinking off. The script converted each answer to pixels under three hypotheses: 0 to 1000 normalized, absolute pixels of the original image, and absolute pixels of Qwen's resized image. Then it kept the hypothesis with the smallest error. The raw outputs and errors are in `ecgdata/probe_qwen_coords_result.json`.
+
+| Model | Image size | Shape it answered with | Mean error, 0 to 1000 (px) | Mean error, absolute pixels (px) |
+|-------|------------|------------------------|-----------------------------|----------------------------------|
+| 4B | 1600×900 | `point_2d` | 8.7 | 161.1 |
+| 4B | 900×1400 | `point_2d` | 21.1 | 138.0 |
+| 4B | 2200×1700 | `point_2d` | 19.3 | 473.1 |
+| 4B | 1280×1280 | `point_2d` | 24.0 | 128.0 |
+| 9B | 1600×900 | `bbox_2d` | 2.3 | 187.9 |
+| 9B | 900×1400 | `bbox_2d` | 19.6 | 101.3 |
+| 9B | 2200×1700 | `bbox_2d` | 3.0 | 488.2 |
+| 9B | 1280×1280 | `bbox_2d` | 161.3 | 15.3 |
+
+Two details matter for training:
+
+- The 9B model answered the square 1280×1280 image in absolute pixels, `[704, 256, 1000, 576]`, with x2 clipped at 1000. This was 1 of 8 answers. Fine-tuning on `answer.text` in the 0 to 1000 format teaches the format on every image, so the contract does not change.
+- Without fine-tuning, the 4B model gave `point_2d` for both shapes, and the 9B model gave `bbox_2d` for both. Zero-shot baselines must therefore accept either key. Score a point against a box as the distance to the box center.
+
+The `-Base` checkpoints were not probed. They are not instruction-tuned, so a zero-shot answer from them shows little about the format.
 
 ## Sample fields
 

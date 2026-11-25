@@ -2,7 +2,7 @@
 
 Goal: turn the data half of the proposal (Data sources, Synthetic perception data, Fine-grained grounding, Leakage controls) into changes that each end in a check, in dependency order. Change 1 is a data contract the training/eval partner can build against before any pipeline exists.
 
-Status: change 1 built (Colab probe and partner read-through pending). OpenSpec is not used. Each change's `/opsx:propose` block is kept only as a summary of its what, why, done check, and dependencies.
+Status: change 1 built and probed (partner read-through pending). OpenSpec is not used. Each change's `/opsx:propose` block is kept only as a summary of its what, why, done check, and dependencies.
 
 ## Landing order and dependency graph
 
@@ -95,7 +95,7 @@ From change 2 onward, every generated sample must pass the change 1 validator. T
 - [x] Unit: `pytest ecgdata/tests/test_validate.py`. The valid examples pass, and each broken example fails with its own error code and no other.
 - [x] Live: `python -m ecgdata.validate contract/examples/valid` exits 0. `python -m ecgdata.validate contract/examples/broken` exits non-zero and lists one error per file.
 - [x] Cold read: an agent with only SPEC.md and the examples wrote a loader and a scorer. Its 13 findings were fixed in commit "fix: close gaps found by a cold read".
-- [ ] Step 0 probe run on Colab, with the verdict recorded in SPEC.md.
+- [x] Step 0 probe run on Colab (L4, 2026-11-25). Qwen3.5-4B and -9B both answer in 0 to 1000 units, so `contract_version` stays 1. Verdict and raw outputs are in SPEC.md and `ecgdata/probe_qwen_coords_result.json`.
 - [ ] Live: the partner reads `SPEC.md` cold and writes the Qwen chat-message conversion and the scorer for one task with no help from me. Any question they ask becomes a spec edit.
 - [ ] Perf: skip, no perf surface.
 
@@ -362,7 +362,6 @@ Depends on: all prior changes.
 
 ## What stays unproven until run
 
-- The Qwen3.5 coordinate convention. Step 0 of change 1 settles it.
 - Whether ECG-Image-Kit exposes panel geometry and whether any of its effects warp pixels non-linearly. Changes 4 and 8 settle it.
 - Which PTB-XL records ECGBench uses. Change 2 settles it from the published files.
 - Every numeric threshold above (99%, 97%, 1.5 px, 50% retention). Each is a proposal to revisit after the first real run.

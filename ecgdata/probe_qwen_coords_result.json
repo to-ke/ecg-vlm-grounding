@@ -1,0 +1,252 @@
+{
+  "run": {
+    "date": "2026-11-25",
+    "gpu": "Colab L4",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.24.1",
+    "decoding": "greedy, max_new_tokens=256, enable_thinking=False"
+  },
+  "prompt": "Locate the red rectangle and the blue dot, output their bbox_2d and point_2d coordinates in JSON format.",
+  "verdict": {
+    "Qwen/Qwen3.5-4B": "a_norm1000",
+    "Qwen/Qwen3.5-9B": "a_norm1000"
+  },
+  "runs": {
+    "Qwen/Qwen3.5-4B": [
+      {
+        "size": [
+          1600,
+          900
+        ],
+        "truth": {
+          "rect": [
+            880,
+            180,
+            1360,
+            405
+          ],
+          "dot": [
+            400,
+            630
+          ]
+        },
+        "resized": [
+          1600,
+          896
+        ],
+        "raw": "```json\n[\n\t{\"point_2d\": [700, 290], \"label\": \"red rectangle\"},\n\t{\"point_2d\": [248, 700], \"label\": \"blue dot\"}\n]\n```\n",
+        "mean_err_px": {
+          "a_norm1000": 8.674999999999997,
+          "b_abs_original": 161.125,
+          "c_abs_resized": 161.5825892857143
+        },
+        "winner": "a_norm1000"
+      },
+      {
+        "size": [
+          900,
+          1400
+        ],
+        "truth": {
+          "rect": [
+            495,
+            280,
+            765,
+            630
+          ],
+          "dot": [
+            225,
+            980
+          ]
+        },
+        "resized": [
+          896,
+          1408
+        ],
+        "raw": "```json\n[\n\t{\"point_2d\": [696, 271], \"label\": \"red rectangle\"},\n\t{\"point_2d\": [246, 699], \"label\": \"blue dot\"}\n]\n```\n",
+        "mean_err_px": {
+          "a_norm1000": 21.050000000000033,
+          "b_abs_original": 138.0,
+          "c_abs_resized": 140.42918019480524
+        },
+        "winner": "a_norm1000"
+      },
+      {
+        "size": [
+          2200,
+          1700
+        ],
+        "truth": {
+          "rect": [
+            1210,
+            340,
+            1870,
+            765
+          ],
+          "dot": [
+            550,
+            1190
+          ]
+        },
+        "resized": [
+          2208,
+          1696
+        ],
+        "raw": "```json\n[\n\t{\"point_2d\": [704, 290], \"label\": \"red rectangle\"},\n\t{\"point_2d\": [246, 700], \"label\": \"blue dot\"}\n]\n```\n",
+        "mean_err_px": {
+          "a_norm1000": 19.275000000000034,
+          "b_abs_original": 473.125,
+          "c_abs_resized": 473.4017808312825
+        },
+        "winner": "a_norm1000"
+      },
+      {
+        "size": [
+          1280,
+          1280
+        ],
+        "truth": {
+          "rect": [
+            704,
+            256,
+            1088,
+            576
+          ],
+          "dot": [
+            320,
+            896
+          ]
+        },
+        "resized": [
+          1280,
+          1280
+        ],
+        "raw": "```json\n[\n\t{\"point_2d\": [750, 308], \"label\": \"red rectangle\"},\n\t{\"point_2d\": [250, 708], \"label\": \"blue dot\"}\n]\n```\n",
+        "mean_err_px": {
+          "a_norm1000": 24.0,
+          "b_abs_original": 128.0,
+          "c_abs_resized": 128.0
+        },
+        "winner": "a_norm1000"
+      }
+    ],
+    "Qwen/Qwen3.5-9B": [
+      {
+        "size": [
+          1600,
+          900
+        ],
+        "truth": {
+          "rect": [
+            880,
+            180,
+            1360,
+            405
+          ],
+          "dot": [
+            400,
+            630
+          ]
+        },
+        "resized": [
+          1600,
+          896
+        ],
+        "raw": "```json\n[\n\t{\"bbox_2d\": [548, 198, 848, 450], \"label\": \"red rectangle\"},\n\t{\"bbox_2d\": [238, 680, 266, 725], \"label\": \"blue dot\"}\n]\n```\n",
+        "mean_err_px": {
+          "a_norm1000": 2.274999999999963,
+          "b_abs_original": 187.91666666666666,
+          "c_abs_resized": 188.92150297619048
+        },
+        "winner": "a_norm1000"
+      },
+      {
+        "size": [
+          900,
+          1400
+        ],
+        "truth": {
+          "rect": [
+            495,
+            280,
+            765,
+            630
+          ],
+          "dot": [
+            225,
+            980
+          ]
+        },
+        "resized": [
+          896,
+          1408
+        ],
+        "raw": "```json\n[\n\t{\"bbox_2d\": [530, 206, 835, 488], \"label\": \"red rectangle\"},\n\t{\"bbox_2d\": [222, 698, 275, 735], \"label\": \"blue dot\"}\n]\n```\n",
+        "mean_err_px": {
+          "a_norm1000": 19.591666666666637,
+          "b_abs_original": 101.33333333333333,
+          "c_abs_resized": 103.86955492424246
+        },
+        "winner": "a_norm1000"
+      },
+      {
+        "size": [
+          2200,
+          1700
+        ],
+        "truth": {
+          "rect": [
+            1210,
+            340,
+            1870,
+            765
+          ],
+          "dot": [
+            550,
+            1190
+          ]
+        },
+        "resized": [
+          2208,
+          1696
+        ],
+        "raw": "```json\n[\n\t{\"bbox_2d\": [549, 198, 850, 448], \"label\": \"red rectangle\"},\n\t{\"bbox_2d\": [233, 672, 272, 724], \"label\": \"blue dot\"}\n]\n```\n",
+        "mean_err_px": {
+          "a_norm1000": 2.983333333333358,
+          "b_abs_original": 488.25,
+          "c_abs_resized": 488.7189807219032
+        },
+        "winner": "a_norm1000"
+      },
+      {
+        "size": [
+          1280,
+          1280
+        ],
+        "truth": {
+          "rect": [
+            704,
+            256,
+            1088,
+            576
+          ],
+          "dot": [
+            320,
+            896
+          ]
+        },
+        "resized": [
+          1280,
+          1280
+        ],
+        "raw": "```json\n[\n\t{\"bbox_2d\": [704, 256, 1000, 576], \"label\": \"red rectangle\"},\n\t{\"bbox_2d\": [288, 864, 358, 930], \"label\": \"blue dot\"}\n]\n```\n",
+        "mean_err_px": {
+          "a_norm1000": 161.28,
+          "b_abs_original": 15.333333333333334,
+          "c_abs_resized": 15.333333333333334
+        },
+        "winner": "b_abs_original"
+      }
+    ]
+  }
+}

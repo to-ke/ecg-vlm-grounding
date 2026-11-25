@@ -8,7 +8,7 @@ from typing import Annotated, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field
 
 CONTRACT_VERSION = 1
-COORD_FORMAT = "qwen_norm1000"  # provisional until the step 0 probe runs
+COORD_FORMAT = "qwen_norm1000"  # confirmed for Qwen3.5-4B and -9B, see contract/SPEC.md
 MODEL_GRID = 1000
 
 Pair = Annotated[list[float], Field(min_length=2, max_length=2)]
