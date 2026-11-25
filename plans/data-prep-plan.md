@@ -1,0 +1,366 @@
+# Data preparation plan: small verifiable changes
+
+Goal: turn the data half of the proposal (Data sources, Synthetic perception data, Fine-grained grounding, Leakage controls) into changes that each end in a check, in dependency order. Change 1 is a data contract the training/eval partner can build against before any pipeline exists.
+
+Status: plan only. No code and no OpenSpec files yet.
+
+## Landing order and dependency graph
+
+| # | Change | Depends on | Can run in parallel with | Partner handoff |
+|---|--------|-----------|--------------------------|-----------------|
+| 1 | `ecg-data-contract` | none | none | **Yes**: spec, examples, validator |
+| 2 | `ptbxl-split-manifest` | 1 | 3, 4 | Split manifest |
+| 3 | `ptbxl-plus-agreed-labels` | 1 | 2, 4 | none |
+| 4 | `clean-render-with-mapping` | 1 | 2, 3 | none |
+| 5 | `perception-template-samples` | 2, 3, 4 | none | none |
+| 6 | `pilot-question-set` | 5 | 7, 8, 9 | **Yes**: pilot set for zero-shot runs |
+| 7 | `grounding-template-samples` | 5 | 6, 8, 9 | none |
+| 8 | `geometric-distortions-with-labels` | 4 | 5, 6, 7, 9 | none |
+| 9 | `gemini-rephrase-and-filter` | 5 | 6, 7, 8 | none |
+| 10 | `ludb-pointing-test-set` | 2, 4, 7 | 11, 12 | **Yes**: test set |
+| 11 | `ecg-image-db-real-test-set` | 2, 3 | 10, 12 | **Yes**: test set |
+| 12 | `counterfactual-pairs` | 3, 7, 8 | 10, 11 | **Yes**: test set |
+| 13 | `lead-crop-variants` | 7, 8 | 10, 11, 12 | none |
+| 14 | `training-pools-freeze` | 5–13 | none | **Yes**: frozen train/val/test pools |
+
+```
+1 ─┬─ 2 ──────────────┬─ 5 ─┬─ 6
+   ├─ 3 ──────────────┤     ├─ 7 ─┬─ 10
+   └─ 4 ─┬────────────┘     └─ 9  ├─ 12 (also needs 8)
+         └─ 8 ────────────────────┴─ 13
+   2,3 ── 11
+   everything ── 14
+```
+
+Paths each change may touch (proposed layout):
+
+- `contract/`: the spec, JSON schema, and example samples. Change 1 owns it. Later changes edit it only through a versioned contract bump.
+- `ecgdata/`: the Python package. Each change adds one module (`validate.py`, `splits.py`, `labels.py`, `render.py`, `templates.py`, ...).
+- `data/`: generated outputs. Never committed, so it goes in `.gitignore`.
+- `ecgdata/tests/`: one test file per module.
+
+## How verification works here
+
+The playbook's three boxes map to this project as follows:
+
+- **Unit**: tests on small fixtures.
+- **Live**: run the change on real PTB-XL / PTB-XL+ / LUDB / ECG-Image-Database records and check a stated pass condition on the output.
+- **Perf**: only where it matters, which is render throughput and Gemini spend. Elsewhere the box reads `skip: no perf surface`.
+
+From change 2 onward, every generated sample must pass the change 1 validator. That one rule is the check that holds the whole sequence together.
+
+---
+
+## 1. `ecg-data-contract`
+
+- [ ] Depends on: nothing.
+- [ ] Files: `contract/SPEC.md`, `contract/schema.json`, `contract/examples/`, `ecgdata/validate.py`, `ecgdata/tests/test_validate.py`.
+- [ ] Builds the exact on-disk format of one sample, hand-written examples, and a validator.
+
+**Step 0, before writing the spec: confirm the coordinate format.** Evidence so far (inferred, not yet run): the Qwen3-VL technical report says grounding moved to integer coordinates normalized to [0, 1000] relative to the original image, with `bbox_2d: [x1, y1, x2, y2]` and `point_2d: [x, y]`, a change from Qwen2.5-VL's absolute pixels. Third-party Qwen3.5 tooling assumes the same. I found no official Qwen3.5 model card that states it. Settle it by running the chosen checkpoint zero-shot on 3 or 4 images that contain an obvious object (not an ECG). Ask it for a box and a point in JSON, then check which convention puts the box on the object. Record the checkpoint id, the prompt, the raw output, and the verdict in `SPEC.md`. This takes about 10 minutes on Colab and decides the answer format for every later change.
+
+**Proposed sample shape** (one JSON object per line in a `.jsonl` file, with the image in a file beside it):
+
+| Field | Meaning |
+|-------|---------|
+| `sample_id` | Unique and stable. Built from source, record, render, and question ids. |
+| `contract_version` | Starts at `1`. |
+| `image` | `{path, width_px, height_px, sha256}`. The path is relative to the `.jsonl` file. |
+| `source` | `{dataset: ptbxl \| ludb \| ecg_image_db, record_id, patient_id, strat_fold, split: train \| val \| test}` |
+| `task` | One of: `layout`, `count`, `rate`, `interval`, `amplitude`, `comparison`, `localize_box`, `point_fiducial`, `box_wave`, `measure_steps`, `consistency`, `diagnosis`. |
+| `question` | `{text, template_id, wording: template \| gemini_rephrase}` |
+| `answer` | `{type, value, unit, text}`. `type` is one of `label`, `integer`, `bpm`, `ms`, `mV`, `yes_no`, `box`, `point`, `steps`. `value` is the number or label used for scoring. `text` is the exact string the model is trained to produce. |
+| `targets` | Pixel-space ground truth for scoring. A list of `{kind: point \| box, lead, beat, wave_or_fiducial, xy_px or box_px, signal_ref: {t_s, mV}}`. |
+| `reasoning` | Optional `{text, origin: gemini}`. Its numbers must match `answer`. |
+| `render` | `{renderer, renderer_version, seed, paper_speed_mm_s, gain_mm_mV, panels: [...], homography}`. Set to `null` for real scans. |
+| `pair` | Optional `{pair_id, role: original \| edited \| control, edit}`, for counterfactual pairs. |
+
+**Signal-to-pixel mapping.** Each panel stores `{lead, t_start_s, t_end_s, x0_px, px_per_s, baseline_y_px, px_per_mV}` in clean-canvas coordinates. One 3×3 `homography` maps the clean canvas to the final image. It is the identity matrix when no geometric distortion was applied. A signal point `(lead, t, mV)` maps to `H · (x0 + (t − t_start)·px_per_s, baseline − mV·px_per_mV, 1)`. Pixel coordinates are continuous, with the origin at the top-left corner of the image and y pointing down. Beats are numbered from 1, counting complete beats visible inside that lead's panel.
+
+**Two coordinate spaces, kept on purpose.** `targets` holds exact float pixels, so scoring can convert distance back to ms and mV. `answer.text` holds what the model emits, in the checkpoint's format from step 0. The validator checks that the two agree. Pixels stay canonical because crops (change 13) and resizing would otherwise need every label rewritten by hand. Resolution note (inferred): on a render about 2200 px wide, one unit of a 0–1000 grid is about 2.2 px, roughly 11 ms at 25 mm/s. That is finer than the ±20 ms scoring tolerance, so 0–1000 quantization does not cost accuracy.
+
+**Validator rules.** Each rule has an error code, so a failure names what broke:
+
+1. Schema: required fields, enums, and types.
+2. The image exists, its size matches `width_px`/`height_px`, and its sha256 matches.
+3. Every target lies inside the image bounds. Every box has `x1 < x2` and `y1 < y2`.
+4. `answer.text` parses in the checkpoint format and matches `targets` to within 1 grid unit.
+5. Mapping consistency: every target that has a `signal_ref` maps through `render` to its `xy_px` within 0.5 px.
+6. `answer.type` and `unit` agree with `task`. Example: `interval` requires `ms`.
+7. The split agrees with the fold rule (folds 1–8 train, 9 val, 10 test) and with the exclusion list once change 2 exists.
+8. Any number in `reasoning` that names a measurement equals `answer.value` within tolerance.
+
+**Examples.** About 8 valid samples. Together they cover one perception task, one grounding point, one grounding box, one step-by-step measurement, one diagnosis, one counterfactual pair member, and one real-scan sample with `render: null`. Add one broken sample per rule. The examples share one small placeholder PNG (decided). The validator checks geometry, not image content.
+
+- [ ] Unit: `pytest ecgdata/tests/test_validate.py`. The valid examples pass, and each broken example fails with its own error code and no other.
+- [ ] Live: `python -m ecgdata.validate contract/examples/valid` exits 0. `python -m ecgdata.validate contract/examples/broken` exits non-zero and lists one error per file.
+- [ ] Live: the partner reads `SPEC.md` cold and writes the Qwen chat-message conversion and the scorer for one task with no help from me. Any question they ask becomes a spec edit.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose ecg-data-contract
+What & why: Define the exact on-disk format of one training/eval sample (image, question, typed answer, pixel targets, signal-to-pixel mapping, record/patient/fold/split ids, optional counterfactual pair) plus hand-written examples and a validator. Coordinates are canonical float pixels in `targets` and the chosen Qwen checkpoint's native format (confirmed by a zero-shot probe, expected 0–1000 normalized bbox_2d/point_2d) in the answer text, and the validator checks they agree. This lets the training/eval partner build loaders and scorers before the data pipeline exists, and gives every later data change one gate.
+Done when: the validator exits 0 on contract/examples/valid, exits non-zero on contract/examples/broken with exactly one distinct error code per broken file, and the partner can write a loader and one scorer from SPEC.md without asking questions.
+Depends on: none.
+```
+
+---
+
+## 2. `ptbxl-split-manifest`
+
+- [ ] Depends on: 1, for the id and split fields.
+- [ ] Files: `ecgdata/splits.py`, `ecgdata/tests/test_splits.py`, `data/manifests/split_manifest.csv` (generated).
+- [ ] Builds one table: `record_id, patient_id, strat_fold, split, excluded, exclusion_reason`. Splits use PTB-XL's recommended `strat_fold`. It excludes records used by ECGBench's PTB-XL tasks and every PTB-XL record that appears in ECG-Image-Database. Both lists are pulled from those datasets' published files, not typed by hand.
+
+- [ ] Unit: a fixture where one patient has records in two folds. The split follows the fold, and no patient lands in two splits.
+- [ ] Live: on full PTB-XL, assert zero `patient_id` overlap between splits, zero excluded records in train, and a record count that matches the PTB-XL release. Report how many records each exclusion removes.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose ptbxl-split-manifest
+What & why: Build one manifest assigning every PTB-XL record to train/val/test by its recommended strat_fold, and mark records used by ECGBench or present in ECG-Image-Database as excluded from training. Every later change reads split and exclusion from this table, so leakage is controlled in one place instead of in each generator.
+Done when: on full PTB-XL the manifest has zero patient overlap across splits, zero excluded records in train, a record count matching the release, and a per-reason exclusion count; the contract validator's split rule uses it.
+Depends on: ecg-data-contract.
+```
+
+---
+
+## 3. `ptbxl-plus-agreed-labels`
+
+- [ ] Depends on: 1, for units and field names.
+- [ ] Files: `ecgdata/labels.py`, `ecgdata/tests/test_labels.py`, `data/labels/` (generated).
+- [ ] Builds the per-record measurement table (PR, QRS, QT/QTc, RR, amplitudes) from PTB-XL+. A value is kept only when at least 2 of Uni-G, 12SL, and ECGDeli agree within ±20 ms (intervals) or ±0.05 mV (amplitudes), and the stored value is the mean of the agreeing algorithms. It also extracts ECGDeli per-beat, per-lead fiducials (P onset, QRS onset/offset, T end) in seconds.
+
+- [ ] Unit: fixtures with 3 algorithms agreeing, 2 agreeing, and none agreeing. Each one keeps or drops as expected at ±20 ms and ±0.05 mV.
+- [ ] Live: on full PTB-XL, report the retention rate per measurement and per diagnostic superclass. A superclass that drops below about 50% retention is flagged. That would bias the pool toward normal ECGs, and the bias belongs in the paper.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose ptbxl-plus-agreed-labels
+What & why: Derive trustworthy measurement labels from PTB-XL+ by keeping a value only when at least two of Uni-G, 12SL and ECGDeli agree within ±20 ms or ±0.05 mV (the scoring tolerance), and extract ECGDeli per-beat per-lead fiducial times. All perception answers and grounding targets come from this table, so label noise is filtered once at the source.
+Done when: fixture tests for 3/2/0-agreeing cases pass, and a run on full PTB-XL writes the label table plus a retention report per measurement and per diagnostic superclass.
+Depends on: ecg-data-contract.
+```
+
+---
+
+## 4. `clean-render-with-mapping`
+
+- [ ] Depends on: 1, for the `render` block.
+- [ ] Files: `ecgdata/render.py`, `ecgdata/tests/test_render.py`.
+- [ ] Builds a wrapper that renders one PTB-XL record as a standard 12-lead page with ECG-Image-Kit, with no geometric distortion, and writes the per-panel mapping and an identity homography. Before writing it, read ECG-Image-Kit's lead-bbox and config output to see whether it already exposes panel geometry. If it does not, compute the geometry from its layout parameters.
+
+- [ ] Unit: a synthetic signal with spikes at known times. The mapped spike positions land on the dark pixels.
+- [ ] Live (trace-hit check): on 50 real records, map every 10th signal sample and check that at least 99% fall within 1.5 px of a trace-coloured pixel. Both thresholds are proposals. Save 5 overlays of mapped fiducials for a visual look.
+- [ ] Perf: seconds per render on Colab CPU. This sets whether 50k samples are practical. Measure it, then decide.
+
+```
+/opsx:propose clean-render-with-mapping
+What & why: Wrap ECG-Image-Kit to render a PTB-XL record as an undistorted 12-lead page and log the exact per-panel signal-to-pixel mapping in the contract's render block. Pixel-exact grounding labels are only as good as this mapping, so it is proven on clean renders before any distortion is added.
+Done when: on 50 real records at least 99% of mapped signal samples land within 1.5 px of a trace pixel, 5 fiducial overlays are saved for visual check, and seconds-per-render is measured.
+Depends on: ecg-data-contract.
+```
+
+---
+
+## 5. `perception-template-samples`
+
+- [ ] Depends on: 2, 3, 4.
+- [ ] Files: `ecgdata/templates.py`, `ecgdata/build.py`, `ecgdata/tests/test_templates.py`.
+- [ ] Builds templated questions for layout, count, rate, interval, amplitude, comparison, and diagnosis, from the label table and PTB-XL statements. Each record is rendered and written as contract samples. Comparison questions are generated at the clinical cutoffs (PR 120/200, QRS 120, QTc 450/460/500, ST 0.1 mV), and each one is tagged `near_cutoff` when the true value is within one small box of its cutoff.
+
+- [ ] Unit: one template per task on a fixture record. The answer equals the label table value.
+- [ ] Live: generate from 200 train records. The validator passes on 100%. Report counts per task and the near-cutoff share.
+- [ ] Perf: skip. Render cost was measured in change 4.
+
+```
+/opsx:propose perception-template-samples
+What & why: Generate templated perception and diagnosis questions (layout, count, rate, interval, amplitude, cutoff comparison, diagnosis) whose answers come straight from the agreed label table, rendered and written as contract samples, with a near-cutoff tag. This is the first end-to-end path from signal to valid sample.
+Done when: 100% of samples from 200 train records pass the validator, every task type is present, and per-task counts and near-cutoff share are reported.
+Depends on: ptbxl-split-manifest, ptbxl-plus-agreed-labels, clean-render-with-mapping.
+```
+
+---
+
+## 6. `pilot-question-set`
+
+- [ ] Depends on: 5.
+- [ ] Files: `data/pilot/` (generated) and a short `contract/PILOT.md`.
+- [ ] Builds a frozen set of 100–200 questions from about 50 test-fold records, with every perception task present and clean renders only. This is the proposal's first milestone, and it gives the partner real data for zero-shot runs.
+
+- [ ] Live: validator passes. Every task has at least 10 questions. All records are in test folds and none are excluded. The set's sha256 is recorded in `PILOT.md`.
+- [ ] Live: the partner runs one model on it end to end and gets a score table without editing the data.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose pilot-question-set
+What & why: Freeze 100–200 perception questions from ~50 PTB-XL test-fold records, covering every task type, as the zero-shot pilot set. It gives the partner real data to run Gemini, Qwen and PULSE on while grounding and distortion work continues.
+Done when: the set passes the validator, has at least 10 questions per task, uses only non-excluded test-fold records, its hash is recorded, and the partner produces a score table from it unmodified.
+Depends on: perception-template-samples.
+```
+
+---
+
+## 7. `grounding-template-samples`
+
+- [ ] Depends on: 5.
+- [ ] Files: `ecgdata/templates.py`, `ecgdata/tests/test_grounding.py`.
+- [ ] Builds four grounding tasks. Point-to-fiducial. Box-a-wave, with the box spanning the onset to the offset of the wave and the min to the max voltage over that span. Step-by-step measure, which outputs two points, then the boxes counted, then ms. Consistency pairs, the same question with and without pointing. Targets come from the fiducial times through the mapping.
+
+- [ ] Unit: a fixture with known fiducials. The target pixels equal the mapping output, and the step answer's box count times 40 ms equals the interval within half a box.
+- [ ] Live: validator passes, which includes rule 5, mapping consistency. Save overlays of targets for 20 random samples and look at them.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose grounding-template-samples
+What & why: Generate point-to-fiducial, box-a-wave, step-by-step measurement and consistency samples whose pixel targets come from ECGDeli fiducials passed through the logged mapping. These are the tasks that force the model to show where it looked.
+Done when: fixture tests show targets equal the mapping output and step answers are arithmetically consistent, all generated samples pass the validator including mapping consistency, and 20 random target overlays are saved for review.
+Depends on: perception-template-samples.
+```
+
+---
+
+## 8. `geometric-distortions-with-labels`
+
+- [ ] Depends on: 4.
+- [ ] Files: `ecgdata/render.py`, `ecgdata/tests/test_distort.py`.
+- [ ] Builds rotation and perspective applied as one homography to the image, with the same matrix written to `render.homography`, so labels move with the pixels. Non-geometric effects (paper colour, wrinkle and crease textures, handwriting) pass through unchanged. If any ECG-Image-Kit effect moves pixels in a way a homography cannot describe, this change either turns it off or bumps the contract to carry a displacement field. Decide after reading the kit's code, before building.
+
+- [ ] Unit: a known homography round-trips a point to within 0.1 px.
+- [ ] Live: the trace-hit check from change 4, re-run on 50 distorted renders, stays at or above 97% (proposed). Save 10 overlays.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose geometric-distortions-with-labels
+What & why: Add rotation and perspective distortion as a single logged homography applied identically to image and labels, plus pixel-preserving effects (paper colour, wrinkle/crease texture, handwriting). This closes the "pixel labels drift after distortion" risk with a measured check instead of trust.
+Done when: homography round-trip unit test passes and the trace-hit check on 50 distorted renders stays at or above 97%, with 10 overlays saved.
+Depends on: clean-render-with-mapping.
+```
+
+---
+
+## 9. `gemini-rephrase-and-filter`
+
+- [ ] Depends on: 5.
+- [ ] Files: `ecgdata/gemini.py`, `ecgdata/tests/test_filter.py`, `data/gemini_cache/` (generated).
+- [ ] Builds the Gemini rephrasings of each template and the reasoning chains conditioned on the true measurements. Calls are cached by input hash, so reruns cost nothing. The numeric filter rejects any output whose numbers, units, lead names, or beat numbers disagree with the sample. Spend is logged per call type.
+
+- [ ] Unit: the filter rejects a seeded set of corrupted outputs (wrong number, wrong unit, wrong lead, wrong beat) and accepts clean ones.
+- [ ] Live: run on 500 samples. Report the pass rate. Manually review 50 accepted outputs and record the error count in the change notes.
+- [ ] Perf: dollars per 1k samples per call type, checked against the $400 and $600 budget lines.
+
+```
+/opsx:propose gemini-rephrase-and-filter
+What & why: Use Gemini to rephrase templated questions and write reasoning chains conditioned on the true measurements, with an automatic filter that rejects any output whose numbers, units, leads or beats disagree with the sample, and a cache so reruns are free. Gemini adds variety but never decides a label.
+Done when: the filter rejects every seeded corruption in tests, a 500-sample run reports pass rate and cost per 1k per call type, and a 50-sample manual review is recorded.
+Depends on: perception-template-samples.
+```
+
+---
+
+## 10. `ludb-pointing-test-set`
+
+- [ ] Depends on: 2, 4, 7.
+- [ ] Files: `ecgdata/ludb.py`, `ecgdata/tests/test_ludb.py`.
+- [ ] Builds LUDB signals rendered with the change 4 mapping, with pointing and box targets from the cardiologists' P/QRS/T boundaries. LUDB is test-only.
+
+- [ ] Unit: a LUDB annotation fixture maps to the expected target pixels.
+- [ ] Live: validator passes. Every sample has split `test`. Overlays for 10 records.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose ludb-pointing-test-set
+What & why: Render the 200 LUDB records with logged mapping and build pointing and box samples from cardiologist-marked wave boundaries. It tests where the model points against human experts rather than the algorithms it was trained on.
+Done when: all samples pass the validator, all are split=test, and overlays for 10 records are saved.
+Depends on: ptbxl-split-manifest, clean-render-with-mapping, grounding-template-samples.
+```
+
+---
+
+## 11. `ecg-image-db-real-test-set`
+
+- [ ] Depends on: 2, 3.
+- [ ] Files: `ecgdata/real_images.py`, `ecgdata/tests/test_real_images.py`.
+- [ ] Builds perception samples on real scans and photos from ECG-Image-Database, with `render: null` and no pixel targets. Answers come from the agreed labels when the source is PTB-XL. It also records which synthetic render each one pairs with, for the RQ4 comparison.
+
+- [ ] Live: validator passes. No record overlaps the training pool. Count per degradation type is reported.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose ecg-image-db-real-test-set
+What & why: Build perception samples on real scanned and photographed ECGs from ECG-Image-Database, with labels from the agreed table and no pixel targets, linked to their synthetic counterparts. This is the RQ4 test of whether synthetic gains survive real images.
+Done when: all samples pass the validator, zero records overlap the training pool per the split manifest, and counts per degradation type are reported.
+Depends on: ptbxl-split-manifest, ptbxl-plus-agreed-labels.
+```
+
+---
+
+## 12. `counterfactual-pairs`
+
+- [ ] Depends on: 3, 7, 8.
+- [ ] Files: `ecgdata/counterfactual.py`, `ecgdata/tests/test_counterfactual.py`.
+- [ ] Builds single-lead signal edits, such as PR lengthened by 60 ms in lead II or ST raised in one precordial lead. Each edit is rendered with the same seed and the same homography as its original. Control pairs edit a lead the question does not ask about.
+
+- [ ] Unit: the edit changes only the target lead's samples, and the expected answer shifts by the edit size.
+- [ ] Live: pixel difference between the original and edited images is confined to the edited lead's panel bbox (more than 99% of changed pixels, proposed). Validator passes, and `pair_id` links each pair.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose counterfactual-pairs
+What & why: Generate test pairs that differ by one edit in one lead (e.g. PR +60 ms in lead II), rendered with identical seed and distortion, plus control pairs edited in an unasked lead. This is the direct test of whether a model's answer follows the image detail.
+Done when: unit tests show only the target lead changes and the expected answer shifts by the edit size, image diffs fall inside the edited panel for over 99% of changed pixels, and all pairs pass the validator with linked pair_ids.
+Depends on: ptbxl-plus-agreed-labels, grounding-template-samples, geometric-distortions-with-labels.
+```
+
+---
+
+## 13. `lead-crop-variants`
+
+- [ ] Depends on: 7, 8.
+- [ ] Files: `ecgdata/crops.py`, `ecgdata/tests/test_crops.py`.
+- [ ] Builds per-lead crops and higher-resolution variants of existing samples for the resolution comparison. Targets are shifted into crop pixels and `answer.text` is regenerated from them.
+
+- [ ] Unit: a target maps from the full page to the crop and back unchanged.
+- [ ] Live: validator passes on 1k crop samples, and crop overlays look right.
+- [ ] Perf: skip, no perf surface.
+
+```
+/opsx:propose lead-crop-variants
+What & why: Derive per-lead crops and higher-pixel-budget variants from existing samples, shifting pixel targets and regenerating the answer text, for the resolution comparison in Methods. Canonical pixel targets from the contract make this a coordinate shift rather than a relabel.
+Done when: round-trip unit test passes and 1k crop samples pass the validator with overlays saved.
+Depends on: grounding-template-samples, geometric-distortions-with-labels.
+```
+
+---
+
+## 14. `training-pools-freeze`
+
+- [ ] Depends on: 5–13.
+- [ ] Files: `ecgdata/build.py`, `contract/DATASET_CARD.md`.
+- [ ] Builds the full train, val, and test pools: a perception pool, a diagnosis pool, and the test sets, each with counts per task and split, a sha256 per file, and the generator commit. The partner composes the three training arms from the pools at a fixed budget (decided).
+
+- [ ] Live: validator passes on everything. The split manifest leakage check is re-run on the final pools. The dataset card lists counts, retention, exclusions, Gemini spend, and hashes.
+- [ ] Perf: total build time and Gemini spend against budget.
+
+```
+/opsx:propose training-pools-freeze
+What & why: Build and freeze the full perception, diagnosis and test pools with per-task/split counts, file hashes and the generator commit, documented in a dataset card. Training arms and evaluation then run against one fixed, auditable dataset.
+Done when: every file passes the validator, the leakage check re-run on final pools shows zero overlap, and the dataset card reports counts, retention, exclusions, spend and hashes.
+Depends on: all prior changes.
+```
+
+---
+
+## Decisions (confirmed 2026-11-25)
+
+1. **Ownership.** Data prep owns the counterfactual pairs (12) and the LUDB and ECG-Image-Database test sets (10, 11), because they need the render pipeline.
+2. **Agreement tolerance** for change 3 is ±20 ms and ±0.05 mV, the same as the scoring tolerance.
+3. **Arm composition.** Data prep delivers pools (change 14). The training/eval partner composes the three arms at a fixed budget.
+4. **Example images in change 1.** The examples share one placeholder PNG. The validator checks geometry, not image content.
+
+## What stays unproven until run
+
+- The Qwen3.5 coordinate convention. Step 0 of change 1 settles it.
+- Whether ECG-Image-Kit exposes panel geometry and whether any of its effects warp pixels non-linearly. Changes 4 and 8 settle it.
+- Which PTB-XL records ECGBench uses. Change 2 settles it from the published files.
+- Every numeric threshold above (99%, 97%, 1.5 px, 50% retention). Each is a proposal to revisit after the first real run.

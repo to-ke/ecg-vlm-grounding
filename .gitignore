@@ -1,0 +1,32 @@
+# Generated data: local or Google Drive, never git
+/data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Model outputs
+checkpoints/
+*.safetensors
+*.pt
+*.ckpt
+wandb/
+
+# Secrets
+.env
+*.key
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local-only files
+.claude/
+/CPH100 Final Proj Proposal.md

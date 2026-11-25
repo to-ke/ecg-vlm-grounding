@@ -1,0 +1,8 @@
+# One line-ending style for Windows, macOS, and Colab, so no commit rewrites every line
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.npy binary
+*.dat binary
+*.hea text eol=lf

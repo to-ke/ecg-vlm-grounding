@@ -1,0 +1,19 @@
+# contract/
+
+The interface between data preparation and training/eval. Data prep owns this folder. Training/eval reads it.
+
+It will hold:
+
+- `SPEC.md`: the on-disk format of one sample, with `contract_version`.
+- `schema.json`: the machine-readable form of the spec.
+- `examples/valid/` and `examples/broken/`: hand-written samples. Every valid example passes the validator, and every broken one fails it.
+
+The validator lives in `ecgdata/validate.py`. Run it with:
+
+```sh
+python -m ecgdata.validate <path>
+```
+
+Any change to the format bumps `contract_version`, and its commit message starts with `contract:`.
+
+See change 1 (`ecg-data-contract`) in `plans/data-prep-plan.md`.
