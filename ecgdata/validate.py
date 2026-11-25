@@ -1,3 +1,4 @@
+import argparse
 import hashlib
 import json
 import re
@@ -23,10 +24,12 @@ from ecgdata.contract import (
     Split,
     Unit,
     extract_coords,
+    ptbxl_split,
     signal_box_to_pixel_box,
     signal_to_pixel,
     target_to_model_coords,
 )
+from ecgdata.splits import Manifest, load_manifest
 
 MAPPING_TOL_PX = 0.5
 CODEC_TOL_UNITS = 1
@@ -177,7 +180,7 @@ def check_split(sample: Sample, base: Path) -> Iterator[Finding]:
         if s.strat_fold is None:
             yield Code.E07, "ptbxl sample needs strat_fold"
             return
-        want = Split.train if s.strat_fold <= 8 else Split.val if s.strat_fold == 9 else Split.test
+        want = ptbxl_split(s.strat_fold)
         if s.split is not want:
             yield Code.E07, f"strat_fold {s.strat_fold} is {want.value}, sample says {s.split.value}"
     else:
@@ -215,7 +218,24 @@ def expand(paths: list[Path]) -> list[Path]:
     return files
 
 
-def validate_paths(paths: list[Path]) -> list[Issue]:
+def check_against_manifest(sample: Sample, manifest: Manifest) -> Iterator[Finding]:
+    s = sample.source
+    if s.dataset is not Dataset.ptbxl:
+        return
+    row = manifest.get(s.record_id)
+    if row is None:
+        yield Code.E07, f"record {s.record_id} is not in the split manifest"
+        return
+    if (s.patient_id, s.strat_fold, s.split) != (row.patient_id, row.strat_fold, row.split):
+        yield Code.E07, (
+            f"record {s.record_id} is patient {row.patient_id}, fold {row.strat_fold}, {row.split.value} "
+            f"in the manifest; sample says {s.patient_id}, {s.strat_fold}, {s.split.value}"
+        )
+    if row.excluded and s.split is Split.train:
+        yield Code.E07, f"record {s.record_id} is excluded from training ({row.exclusion_reason})"
+
+
+def validate_paths(paths: list[Path], manifest: Manifest | None = None) -> list[Issue]:
     issues: list[Issue] = []
     seen_ids: dict[str, tuple[Path, int]] = {}
     groups: dict[str, list[tuple[Path, int, Sample]]] = defaultdict(list)
@@ -236,6 +256,11 @@ def validate_paths(paths: list[Path]) -> list[Issue]:
                 issues.extend(
                     Issue(file, lineno, sample.sample_id, code, msg)
                     for code, msg in check(sample, file.parent)
+                )
+            if manifest is not None:
+                issues.extend(
+                    Issue(file, lineno, sample.sample_id, code, msg)
+                    for code, msg in check_against_manifest(sample, manifest)
                 )
 
             if sample.sample_id in seen_ids:
@@ -275,10 +300,15 @@ def _loose_id(raw: str) -> str | None:
 
 
 def main(argv: list[str]) -> int:
-    if not argv:
-        print("usage: python -m ecgdata.validate PATH...", file=sys.stderr)
-        return 2
-    issues = validate_paths([Path(a) for a in argv])
+    ap = argparse.ArgumentParser(prog="python -m ecgdata.validate")
+    ap.add_argument("paths", nargs="+", type=Path)
+    ap.add_argument("--manifest", type=Path, help="split manifest CSV; also checks PTB-XL samples against it")
+    try:
+        args = ap.parse_args(argv)
+    except SystemExit as e:
+        return int(e.code or 0)
+    manifest = load_manifest(args.manifest) if args.manifest else None
+    issues = validate_paths(args.paths, manifest)
     for i in issues:
         print(i)
     return 1 if issues else 0

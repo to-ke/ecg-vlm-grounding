@@ -111,13 +111,23 @@ Depends on: none.
 
 ## 2. `ptbxl-split-manifest`
 
-- [ ] Depends on: 1, for the id and split fields.
-- [ ] Files: `ecgdata/splits.py`, `ecgdata/tests/test_splits.py`, `data/manifests/split_manifest.csv` (generated).
-- [ ] Builds one table: `record_id, patient_id, strat_fold, split, excluded, exclusion_reason`. Splits use PTB-XL's recommended `strat_fold`. It excludes records used by ECGBench's PTB-XL tasks and every PTB-XL record that appears in ECG-Image-Database. Both lists are pulled from those datasets' published files, not typed by hand.
+- [x] Depends on: 1, for the id and split fields.
+- [x] Files: `ecgdata/exclusions.py`, `ecgdata/splits.py`, `ecgdata/tests/test_splits.py`, `data/manifests/split_manifest.csv` (generated).
+- [x] Builds one table: `record_id, patient_id, strat_fold, split, excluded, exclusion_reason`. Splits use PTB-XL's recommended `strat_fold`. It excludes records used by ECGBench's PTB-XL tasks and every PTB-XL record that appears in ECG-Image-Database. Both lists are pulled from those datasets' published files, not typed by hand.
 
-- [ ] Unit: a fixture where one patient has records in two folds. The split follows the fold, and no patient lands in two splits.
-- [ ] Live: on full PTB-XL, assert zero `patient_id` overlap between splits, zero excluded records in train, and a record count that matches the PTB-XL release. Report how many records each exclusion removes.
+- [x] Unit: a fixture where one patient has records in two folds. The split follows the fold, and no patient lands in two splits.
+- [x] Live: on full PTB-XL, assert zero `patient_id` overlap between splits, zero excluded records in train, and a record count that matches the PTB-XL release. Report how many records each exclusion removes.
 - [ ] Perf: skip, no perf surface.
+
+**Change 2 notes (run 2026-11-25).**
+
+- Build: `python -m ecgdata.exclusions` fetches the two id lists into `data/raw/exclusions/`. It reads ECGBench rows through the Hugging Face datasets-server API, and it reads the ECG-Image-Database file listing from the end of the 33 GB Kaggle zip with range requests, without downloading the images. Then run `python -m ecgdata.splits --exclude ecgbench data/raw/exclusions/ecgbench.txt --exclude ecg_image_db data/raw/exclusions/ecg_image_db.txt`.
+- Live result: 21,799 records and 18,869 patients, matching the release. Train 17,418, val 2,183, test 2,198. Zero patients in more than one split, and zero excluded records in the training pool, which has 16,368 records.
+- ECGBench uses 2,082 PTB-XL records from its `ptb-test`, `ptb-test-report`, and `ecgqa-test` subsets. All are in fold 10, so the exclusion removes nothing from train.
+- ECG-Image-Database has 977 PTB-XL records (its `D0` folder) in folds 1 to 10: 779 train, 88 val, 110 test.
+- Exclusion is extended to the patient. Another 342 records (271 train) share a patient with an ECG-Image-Database record, and 27 test records share one with ECGBench. In all, 3,277 records are excluded, 1,050 of them from train.
+- The validator's split rule uses the manifest through `--manifest`. The fold-to-split rule moved to `ecgdata.contract.ptbxl_split`, so the validator and the manifest share it.
+- ECG-Image-Database is licensed CC BY-ND 4.0 (no derivatives). Change 11 must check what that allows before it crops or edits the scans.
 
 ```
 /opsx:propose ptbxl-split-manifest

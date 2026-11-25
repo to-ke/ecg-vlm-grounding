@@ -32,6 +32,15 @@ class Split(str, Enum):
     test = "test"
 
 
+TRAIN_FOLDS = range(1, 9)
+VAL_FOLD = 9
+
+
+def ptbxl_split(strat_fold: int) -> Split:
+    if strat_fold in TRAIN_FOLDS:
+        return Split.train
+    return Split.val if strat_fold == VAL_FOLD else Split.test
+
 class Wording(str, Enum):
     template = "template"
     gemini_rephrase = "gemini_rephrase"

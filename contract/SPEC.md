@@ -260,7 +260,17 @@ y = Y / W
 | `ludb` | Always `test`. |
 | `ecg_image_db` | Always `test`. |
 
-Counterfactual groups and the pointing test set use test-fold records only. A later data change adds an exclusion list: PTB-XL records that ECGBench uses, and PTB-XL records that appear in ECG-Image-Database. Those records never appear in `train`.
+Counterfactual groups and the pointing test set use test-fold records only.
+
+The split manifest, `data/manifests/split_manifest.csv`, lists every PTB-XL record with its `record_id`, `patient_id`, `strat_fold`, `split`, `excluded`, and `exclusion_reason`. An excluded record never appears in `train`. The reasons are:
+
+| `exclusion_reason` | Meaning |
+|--------------------|---------|
+| `ecgbench` | ECGBench uses the record. All 2,082 such records are in fold 10, so this removes nothing from `train`. |
+| `ecg_image_db` | ECG-Image-Database has a real scan or photo of the record. |
+| `ecgbench_patient`, `ecg_image_db_patient` | Another record of the same patient has the reason before the suffix. |
+
+A record can have more than one reason, separated by `;`. To check samples against the manifest as well, run `python -m ecgdata.validate --manifest data/manifests/split_manifest.csv PATH`. A PTB-XL sample then fails E07 when its record is missing from the manifest, when its patient, fold, or split differ from the manifest, or when an excluded record is in `train`.
 
 ## Validator rules
 
@@ -272,7 +282,7 @@ Counterfactual groups and the pointing test set use test-fold records only. A la
 | E04 | The coordinates in `answer.text` match `targets` in number, kind, and order, each within 1 unit of the 0 to 1000 conversion. |
 | E05 | Each target with a `signal_ref` is within 0.5 px of the position computed by the [mapping](#signal-to-pixel-mapping). |
 | E06 | The answer type, unit, value, and targets match the task's row in [Tasks](#tasks). `measure` is present exactly when the task needs one, and its unit in [Measures](#measures) equals `answer.unit`. |
-| E07 | `split` and `strat_fold` follow [Splits](#splits). |
+| E07 | `split` and `strat_fold` follow [Splits](#splits). With `--manifest`, PTB-XL samples also match the split manifest. |
 | E08 | When `reasoning` is present and the value is a number, the reasoning contains that number, within 0.5, or within 0.005 for mV. |
 | E09 | `sample_id` values are unique, every group has at least 2 members, and every role is valid for its group kind. These checks cover all files passed in one run. |
 
