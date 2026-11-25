@@ -10,7 +10,7 @@ A dataset is one or more `.jsonl` files. Each line is one sample, as a JSON obje
 
 `contract/examples/` has a small set of samples:
 
-- `valid/samples.jsonl` has 10 valid samples, one or more per kind of sample.
+- `valid/samples.jsonl` has 13 valid samples. Every task has at least one, and there is one consistency group and one counterfactual group.
 - `broken/E0N_*.jsonl` has one file per validator rule. Each file breaks only that rule.
 - `images/placeholder.png` is a blank grid that every example uses. The examples check geometry, so the picture does not show an ECG.
 
@@ -44,7 +44,16 @@ Every location is stored twice, for two different readers.
 
 Pixel coordinates start at the top-left corner of the image. x points right and y points down. Values are continuous, so `x = 10.5` is halfway across the eleventh pixel column.
 
-The model format is integers from 0 to 1000, relative to the image width for x and the image height for y. To convert from pixels, compute `round(x_px / width_px * 1000)` and `round(y_px / height_px * 1000)`. A box is `[x1, y1, x2, y2]`, with the top-left corner first. A point is `[x, y]`.
+The model format is integers from 0 to 1000, relative to the image width for x and the image height for y. A box is `[x1, y1, x2, y2]`, with the top-left corner first. A point is `[x, y]`.
+
+| Direction | Formula |
+|-----------|---------|
+| Pixels to model units | `u = round(x_px / width_px * 1000)`, `v = round(y_px / height_px * 1000)` |
+| Model units to pixels | `x_px = u / 1000 * width_px`, `y_px = v / 1000 * height_px` |
+
+The model format rounds. On a full page 2200 px wide, one unit in x is 2.2 px, which is about 11 ms at 25 mm/s. One unit in y is 1.7 px, which is about 0.02 mV. A perfect model answer therefore still differs from `targets` by up to half a unit: about 5.5 ms and 0.01 mV. Per-lead crops have more pixels per lead, so their rounding error is smaller.
+
+Qwen resizes images internally. The 0 to 1000 values are relative to the image size, so the resize does not change them.
 
 **The 0 to 1000 format is provisional.** It is the format the Qwen3-VL report documents. It is not yet confirmed for the Qwen3.5 checkpoints we train. `ecgdata/probe_qwen_coords.py` settles the question on Colab. If the probe shows another format, `contract_version` goes up, and `answer.text` changes. `targets` stays the same.
 
@@ -62,7 +71,7 @@ All fields are required unless the table says "optional". A field that may be `n
 | `question` | object | See [question](#question). |
 | `answer` | object | See [answer](#answer). |
 | `targets` | list | Optional, default `[]`. Locations in the image. See [targets](#targets). |
-| `reasoning` | object or `null` | Optional. Step-by-step text written by Gemini from the true measurements: `{text, origin: "gemini"}`. |
+| `reasoning` | object or `null` | Optional. Step-by-step text written by Gemini from the true measurements: `{text, origin: "gemini"}`. `answer.text` never contains it. To train with reasoning, put `reasoning.text` before `answer.text` in the assistant turn. |
 | `render` | object or `null` | How the image was drawn from the signal. `null` for real scans and photos. See [render](#render). |
 | `group` | object or `null` | Optional. Links samples that belong together. See [group](#group). |
 | `tags` | list of strings | Optional, default `[]`. For example `near_cutoff`, which marks a true value within one small box of a clinical cutoff. |
@@ -89,7 +98,7 @@ All fields are required unless the table says "optional". A field that may be `n
 
 | Field | Type | Meaning |
 |-------|------|---------|
-| `text` | string | The question shown to the model. |
+| `text` | string | The question shown to the model. "Lead II" means the lead II panel in the grid. "Lead II rhythm strip" means the long strip at the bottom of the page. |
 | `template_id` | string | The template the question came from. Rephrased questions keep their template's id. |
 | `wording` | `template` or `gemini_rephrase` | Whether `text` is the template itself or a Gemini rephrasing of it. |
 
@@ -119,6 +128,8 @@ Each target is a point or a box, marked by `kind`.
 
 A target names a panel and not only a lead, because one lead can appear in two panels. On a standard page, lead II is in the grid and also in the rhythm strip at the bottom.
 
+Only rendered images have targets. A sample with `render: null`, such as a real scan, has `targets: []`.
+
 ### render
 
 | Field | Type | Meaning |
@@ -137,9 +148,9 @@ A target names a panel and not only a lead, because one lead can appear in two p
 | `role` | string | `original`, `edited`, or `control` for `counterfactual`. `plain` or `pointed` for `consistency`. |
 | `edit` | string or `null` | Optional. For an `edited` or `control` member, a short name of the signal edit, for example `rr_scaled_0.75`. |
 
-A **counterfactual** group has an original image and edited copies of it, drawn with the same seed and distortion. An `edited` member changes the lead that the question asks about, so its answer should change. A `control` member changes a different lead, so its answer should stay the same.
+A **counterfactual** group has an original image and edited copies of it, drawn with the same seed and distortion. Every member asks the same question. An `edited` member changes the part of the signal that the question depends on, so its true answer changes. A `control` member changes a part that the question does not depend on, so its true answer stays the same. Each member has its own true `answer.value`. The expected change is the edited value minus the original value.
 
-A **consistency** group asks for the same measurement twice. The `plain` member asks only for the value. The `pointed` member is a `measure_steps` sample that asks the model to mark the points first. Scoring compares the stated value with the marked points.
+A **consistency** group asks for the same measurement of the same beat in the same lead twice. The `plain` member asks only for the value. The `pointed` member is a `measure_steps` sample that asks the model to mark the two points first. Scoring compares the value the model states with the value implied by the points it marks. Because of rounding, the two can differ by about 11 ms or 0.02 mV even for a perfect answer. See [Coordinates](#coordinates).
 
 ## Tasks
 
@@ -161,16 +172,18 @@ The task decides the answer type, the unit, and the targets. Use this table for 
 
 `diagnosis` values are PTB-XL SCP statement codes.
 
+`localize_box` and `box_wave` have the same format. `localize_box` is a perception question ("Where is the first T wave in lead V2?"). `box_wave` is a grounding instruction ("Box the T wave of beat 2 in lead II").
+
 ### Answer text for tasks with targets
 
-Boxes and points use Qwen's grounding JSON. Each target becomes one object, in the order of `targets`:
+Boxes and points use Qwen's grounding JSON. Each target becomes one object, in the order of `targets`. The `label` text describes the target for the reader. Scoring ignores it.
 
 ```text
 [{"bbox_2d": [585, 193, 593, 253], "label": "QRS complex of beat 2"}]
 [{"point_2d": [216, 737], "label": "R peak of beat 2"}]
 ```
 
-A `measure_steps` answer has three lines. The first line is the two points as JSON. The second line is the number of small boxes between them. The third line is the measurement, with a free-text name, its value, and its unit:
+A `measure_steps` answer has three lines. The first line is the two points as JSON. The second line is `Small boxes: ` and the number of small boxes between the points. The third line is the measurement name, a colon, the value, and the unit. The name has no colon and no digits.
 
 ```text
 [{"point_2d": [219, 757], "label": "R peak of beat 2"}, {"point_2d": [292, 756], "label": "R peak of beat 3"}]
@@ -215,7 +228,7 @@ Counterfactual groups and the pointing test set use test-fold records only. A la
 |------|------|
 | E01 | The line is valid JSON and matches the schema. A sample that fails E01 gets no further checks. |
 | E02 | The image file exists, and its size and `sha256` match `image`. |
-| E03 | Every target is inside the image, and every box has `x1 < x2` and `y1 < y2`. When `render` is not `null`, `panel` is a valid index, `lead` equals the panel's lead, and `signal_ref` times are inside the panel's time window. When `render` is `null`, `panel` is `null`. |
+| E03 | Every target is inside the image, and every box has `x1 < x2` and `y1 < y2`. When `render` is not `null`, `panel` is a valid index, `lead` equals the panel's lead, and `signal_ref` times are inside the panel's time window. When `render` is `null`, `targets` is empty. |
 | E04 | The coordinates in `answer.text` match `targets` in number, kind, and order, each within 1 unit of the 0 to 1000 conversion. |
 | E05 | Each target with a `signal_ref` is within 0.5 px of the position computed by the [mapping](#signal-to-pixel-mapping). |
 | E06 | The answer type, unit, value, and targets match the task's row in [Tasks](#tasks). |
@@ -230,14 +243,34 @@ A sample becomes one Qwen chat exchange:
 ```python
 messages = [
     {"role": "user", "content": [
-        {"type": "image", "image": str(jsonl_dir / s.image.path)},
+        {"type": "image", "image": str((jsonl_dir / s.image.path).resolve())},
         {"type": "text", "text": s.question.text},
     ]},
     {"role": "assistant", "content": [{"type": "text", "text": s.answer.text}]},
 ]
 ```
 
-For scoring, read `answer.value` and `targets`, not `answer.text`. The proposal's tolerances are ±20 ms and ±0.05 mV for measurements, and IoU for boxes. To convert a pointing error to time and voltage, divide the pixel error by the panel's `px_per_s` or `px_per_mv`. This conversion is exact only when the homography is the identity. With a distortion, map the predicted pixel back through the inverse homography first.
+The contract has no system prompt.
+
+## Scoring
+
+Score against `answer.value` and `targets`, not against `answer.text`. The metrics below come from the proposal. Training and evaluation own the final scoring code.
+
+| Task | Metric from the proposal |
+|------|--------------------------|
+| `layout`, `comparison` | Exact match |
+| `count` | Exact match, and within ±1 |
+| `rate` | Absolute error in bpm |
+| `interval` | Within ±20 ms, and on the correct side of each clinical cutoff |
+| `amplitude` | Within ±0.05 mV, and on the correct side of each clinical cutoff |
+| `localize_box`, `box_wave` | IoU with the target box, in pixels |
+| `point_fiducial` | Distance to the target point, converted to ms and mV |
+| `measure_steps` | Each step separately: each point as in `point_fiducial`, then the value as in `interval` or `amplitude` |
+| `diagnosis` | Accuracy, F1, and AUC, as ECGBench reports them |
+
+The clinical cutoffs are PR 120 and 200 ms, QRS 120 ms, QTc 450, 460, and 500 ms, and ST elevation 0.1 mV.
+
+To convert a pointing error to time and voltage, first convert the predicted point from model units to pixels. Then map the predicted pixel and the target pixel through the inverse homography, back to the undistorted page. Divide the x difference by the panel's `px_per_s` and the y difference by its `px_per_mv`. Use the panel named in `targets[].panel`. With the identity homography, the inverse step changes nothing.
 
 ## Changes to this format
 

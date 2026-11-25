@@ -106,3 +106,14 @@ def test_wrong_unit_with_reasoning_reports_e06_without_crashing(tmp_path):
         return ss
 
     assert codes(_write_variant(tmp_path, wrong_unit)) == {"E06"}
+
+
+def test_target_on_real_scan_without_render_is_rejected(tmp_path):
+    def add_target(ss):
+        for s in ss:
+            if s["render"] is None:
+                s["targets"] = [{"kind": "point", "panel": None, "lead": "II", "beat": 1,
+                                 "feature": "r_peak", "xy_px": [100.0, 100.0], "signal_ref": None}]
+        return ss
+
+    assert "E03" in codes(_write_variant(tmp_path, add_target))

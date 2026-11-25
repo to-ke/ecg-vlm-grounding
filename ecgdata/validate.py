@@ -100,8 +100,7 @@ def check_geometry(sample: Sample, base: Path) -> Iterator[Finding]:
             if x1 >= x2 or y1 >= y2:
                 yield Code.E03, f"{name}: box has non-positive size"
         if r is None:
-            if t.panel is not None:
-                yield Code.E03, f"{name}: panel set but render is null"
+            yield Code.E03, f"{name}: targets need a render, and render is null"
             continue
         if t.panel is None or not 0 <= t.panel < len(r.panels):
             yield Code.E03, f"{name}: panel {t.panel} not in render"
