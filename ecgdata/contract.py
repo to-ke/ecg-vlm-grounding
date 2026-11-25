@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CONTRACT_VERSION = 1
+CONTRACT_VERSION = 2
 COORD_FORMAT = "qwen_norm1000"  # confirmed for Qwen3.5-4B and -9B, see contract/SPEC.md
 MODEL_GRID = 1000
 
@@ -65,14 +65,63 @@ class AnswerType(str, Enum):
     steps = "steps"
 
 
+class Unit(str, Enum):
+    ms = "ms"
+    mV = "mV"
+    bpm = "bpm"
+
+
+class Measure(str, Enum):
+    """What a numeric answer measures. Its row in MEASURES gives the unit and clinical cutoffs."""
+
+    rr = "rr"
+    pr = "pr"
+    qrs = "qrs"
+    qt = "qt"
+    qtc = "qtc"
+    p_amp = "p_amp"
+    r_amp = "r_amp"
+    s_amp = "s_amp"
+    t_amp = "t_amp"
+    st = "st"
+
+
+@dataclass(frozen=True)
+class MeasureSpec:
+    unit: Unit
+    cutoffs: tuple[float, ...]
+
+
+MEASURES: dict[Measure, MeasureSpec] = {
+    Measure.rr: MeasureSpec(Unit.ms, ()),
+    Measure.pr: MeasureSpec(Unit.ms, (120, 200)),
+    Measure.qrs: MeasureSpec(Unit.ms, (120,)),
+    Measure.qt: MeasureSpec(Unit.ms, ()),
+    Measure.qtc: MeasureSpec(Unit.ms, (450, 460, 500)),
+    Measure.p_amp: MeasureSpec(Unit.mV, ()),
+    Measure.r_amp: MeasureSpec(Unit.mV, ()),
+    Measure.s_amp: MeasureSpec(Unit.mV, ()),
+    Measure.t_amp: MeasureSpec(Unit.mV, ()),
+    Measure.st: MeasureSpec(Unit.mV, (0.1,)),
+}
+
+
 class GroupKind(str, Enum):
     counterfactual = "counterfactual"
     consistency = "consistency"
 
 
+class Role(str, Enum):
+    original = "original"
+    edited = "edited"
+    control = "control"
+    plain = "plain"
+    pointed = "pointed"
+
+
 GROUP_ROLES = {
-    GroupKind.counterfactual: frozenset({"original", "edited", "control"}),
-    GroupKind.consistency: frozenset({"plain", "pointed"}),
+    GroupKind.counterfactual: frozenset({Role.original, Role.edited, Role.control}),
+    GroupKind.consistency: frozenset({Role.plain, Role.pointed}),
 }
 
 
@@ -100,7 +149,8 @@ class Question(Strict):
 class Answer(Strict):
     type: AnswerType
     value: str | int | float | list[str] | None
-    unit: str | None
+    unit: Unit | None
+    measure: Measure | None
     text: str
 
 
@@ -167,13 +217,13 @@ class Render(Strict):
 class Group(Strict):
     group_id: str
     kind: GroupKind
-    role: str
+    role: Role
     edit: str | None = None
 
 
 class Sample(Strict):
     sample_id: str
-    contract_version: Literal[1]
+    contract_version: Literal[2]
     image: ImageRef
     source: Source
     task: Task
@@ -189,22 +239,23 @@ class Sample(Strict):
 @dataclass(frozen=True)
 class TaskSpec:
     answer_type: AnswerType
-    units: tuple[str | None, ...]
+    units: tuple[Unit | None, ...]
     targets: tuple[str, ...]
+    measured: bool = False  # answer.measure is required, otherwise it must be null
 
 
 TASKS: dict[Task, TaskSpec] = {
     Task.layout: TaskSpec(AnswerType.label, (None,), ()),
     Task.count: TaskSpec(AnswerType.integer, (None,), ()),
-    Task.rate: TaskSpec(AnswerType.bpm, ("bpm",), ()),
-    Task.interval: TaskSpec(AnswerType.ms, ("ms",), ()),
-    Task.amplitude: TaskSpec(AnswerType.mV, ("mV",), ()),
+    Task.rate: TaskSpec(AnswerType.bpm, (Unit.bpm,), ()),
+    Task.interval: TaskSpec(AnswerType.ms, (Unit.ms,), (), measured=True),
+    Task.amplitude: TaskSpec(AnswerType.mV, (Unit.mV,), (), measured=True),
     Task.comparison: TaskSpec(AnswerType.yes_no, (None,), ()),
     Task.diagnosis: TaskSpec(AnswerType.label_set, (None,), ()),
     Task.localize_box: TaskSpec(AnswerType.box, (None,), ("box",)),
     Task.point_fiducial: TaskSpec(AnswerType.point, (None,), ("point",)),
     Task.box_wave: TaskSpec(AnswerType.box, (None,), ("box",)),
-    Task.measure_steps: TaskSpec(AnswerType.steps, ("ms", "mV"), ("point", "point")),
+    Task.measure_steps: TaskSpec(AnswerType.steps, (Unit.ms, Unit.mV), ("point", "point"), measured=True),
 }
 
 

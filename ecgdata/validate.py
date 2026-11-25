@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from ecgdata.contract import (
     GROUP_ROLES,
+    MEASURES,
     TASKS,
     VALUE_CHECKS,
     BoxTarget,
@@ -20,6 +21,7 @@ from ecgdata.contract import (
     PointTarget,
     Sample,
     Split,
+    Unit,
     extract_coords,
     signal_box_to_pixel_box,
     signal_to_pixel,
@@ -28,7 +30,7 @@ from ecgdata.contract import (
 
 MAPPING_TOL_PX = 0.5
 CODEC_TOL_UNITS = 1
-REASONING_TOL = {"mV": 0.005}
+REASONING_TOL = {Unit.mV: 0.005}
 DEFAULT_REASONING_TOL = 0.5
 
 
@@ -154,7 +156,14 @@ def check_task(sample: Sample, base: Path) -> Iterator[Finding]:
     if a.type != spec.answer_type:
         yield Code.E06, f"{sample.task.value} needs answer type {spec.answer_type.value}, got {a.type.value}"
     if a.unit not in spec.units:
-        yield Code.E06, f"{sample.task.value} needs unit in {list(spec.units)}, got {a.unit!r}"
+        yield Code.E06, f"{sample.task.value} needs unit in {[u and u.value for u in spec.units]}, got {a.unit and a.unit.value}"
+    if spec.measured and a.measure is None:
+        yield Code.E06, f"{sample.task.value} needs answer.measure"
+    if not spec.measured and a.measure is not None:
+        yield Code.E06, f"{sample.task.value} must have answer.measure null, got {a.measure.value}"
+    if a.measure is not None and MEASURES[a.measure].unit is not a.unit:
+        unit = a.unit.value if a.unit else None
+        yield Code.E06, f"measure {a.measure.value} is in {MEASURES[a.measure].unit.value}, answer unit is {unit}"
     if not VALUE_CHECKS[a.type](a.value):
         yield Code.E06, f"value {a.value!r} is not valid for answer type {a.type.value}"
     kinds = tuple(t.kind for t in sample.targets)

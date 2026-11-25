@@ -1,8 +1,10 @@
-# Sample format, contract version 1
+# Sample format, contract version 2
 
 This document defines the on-disk format of one ECG image question-answer sample. Data preparation writes samples in this format. Training and evaluation read them.
 
 The format is defined by the models in `ecgdata/contract.py`. `contract/schema.json` is the same format as a JSON Schema, generated from those models. If this document and the code disagree, the code is right, and this document has a bug.
+
+Both files are in this repository, so a clone has everything this document names. The code is a convenience. This document and `schema.json` are enough to read and score samples without importing `ecgdata`.
 
 ## Files
 
@@ -10,7 +12,7 @@ A dataset is one or more `.jsonl` files. Each line is one sample, as a JSON obje
 
 `contract/examples/` has a small set of samples:
 
-- `valid/samples.jsonl` has 13 valid samples. Every task has at least one, and there is one consistency group and one counterfactual group.
+- `valid/samples.jsonl` has 14 valid samples. Every task has at least one. There is one consistency group, and one counterfactual group with an original, an edited, and a control member.
 - `broken/E0N_*.jsonl` has one file per validator rule. Each file breaks only that rule.
 - `images/placeholder.png` is a blank grid that every example uses. The examples check geometry, so the picture does not show an ECG.
 
@@ -77,22 +79,22 @@ The `-Base` checkpoints were not probed. They are not instruction-tuned, so a ze
 
 ## Sample fields
 
-All fields are required unless the table says "optional". A field that may be `null` must still be present.
+A field the table marks "optional" may be left out, and then it takes its default. Every other field must be present, even when its value is `null`.
 
 | Field | Type | Meaning |
 |-------|------|---------|
 | `sample_id` | string | Unique within a dataset. It does not change between rebuilds. |
-| `contract_version` | `1` | The version of this format. |
+| `contract_version` | `2` | The version of this format. |
 | `image` | object | See [image](#image). |
 | `source` | object | See [source](#source). |
 | `task` | string | One of the tasks in [Tasks](#tasks). |
 | `question` | object | See [question](#question). |
 | `answer` | object | See [answer](#answer). |
 | `targets` | list | Optional, default `[]`. Locations in the image. See [targets](#targets). |
-| `reasoning` | object or `null` | Optional. Step-by-step text written by Gemini from the true measurements: `{text, origin: "gemini"}`. `answer.text` never contains it. To train with reasoning, put `reasoning.text` before `answer.text` in the assistant turn. |
+| `reasoning` | object or `null` | Optional, default `null`. Step-by-step text written by Gemini from the true measurements: `{text, origin: "gemini"}`. `answer.text` never contains it. To train with reasoning, the assistant turn is `reasoning.text + "\n\n" + answer.text`, so the answer always comes last. |
 | `render` | object or `null` | How the image was drawn from the signal. `null` for real scans and photos. See [render](#render). |
-| `group` | object or `null` | Optional. Links samples that belong together. See [group](#group). |
-| `tags` | list of strings | Optional, default `[]`. For example `near_cutoff`, which marks a true value within one small box of a clinical cutoff. |
+| `group` | object or `null` | Optional, default `null`. Links samples that belong together. See [group](#group). |
+| `tags` | list of strings | Optional, default `[]`. For example `near_cutoff`: the true value the question depends on is within one small box (40 ms or 0.1 mV) of a clinical cutoff, boundary included. Report scores on these samples as a separate subset as well as in the total. |
 
 ### image
 
@@ -125,8 +127,9 @@ All fields are required unless the table says "optional". A field that may be `n
 | Field | Type | Meaning |
 |-------|------|---------|
 | `type` | string | Fixed by the task. See [Tasks](#tasks). |
-| `value` | string, number, list of strings, or `null` | The value to score against. `null` for `box` and `point` answers, whose location is in `targets`. |
+| `value` | string, number, list of strings, or `null` | The value to score against. A number is in `unit`, and may be an integer or a float. `null` for `box` and `point` answers, whose location is in `targets`. |
 | `unit` | `ms`, `mV`, `bpm`, or `null` | Fixed by the task. |
+| `measure` | string or `null` | What a number answer measures, from [Measures](#measures). Required for `interval`, `amplitude`, and `measure_steps`. `null` for every other task. |
 | `text` | string | The exact string the model is trained to produce. |
 
 ### targets
@@ -142,7 +145,7 @@ Each target is a point or a box, marked by `kind`.
 | `feature` | string | string | What is marked, for example `r_peak`, `qrs_onset_baseline`, or `qrs`. |
 | `xy_px` | `[x, y]` | | Pixel position. |
 | `box_px` | | `[x1, y1, x2, y2]` | Pixel box, top-left corner first. |
-| `signal_ref` | `{t_s, mv}` or `null` | `{t_start_s, t_end_s, mv_min, mv_max}` or `null` | The same location in signal time (seconds from the start of the record) and voltage. |
+| `signal_ref` | `{t_s, mv}` or `null` | `{t_start_s, t_end_s, mv_min, mv_max}` or `null` | Optional, default `null`. The same location in signal time (seconds from the start of the record) and voltage. |
 
 A target names a panel and not only a lead, because one lead can appear in two panels. On a standard page, lead II is in the grid and also in the rhythm strip at the bottom.
 
@@ -189,6 +192,25 @@ The task decides the answer type, the unit, and the targets. Use this table for 
 | `measure_steps` | `steps` | number | `ms` or `mV` | 2 points | see below |
 
 `diagnosis` values are PTB-XL SCP statement codes.
+
+### Measures
+
+`answer.measure` names what an `interval`, `amplitude`, or `measure_steps` answer measures. The measure fixes the unit and the clinical cutoffs used in [Scoring](#scoring). `MEASURES` in `ecgdata/contract.py` is the same table in code.
+
+| `measure` | Meaning | `unit` | Clinical cutoffs |
+|-----------|---------|--------|------------------|
+| `rr` | RR interval | `ms` | none |
+| `pr` | PR interval | `ms` | 120, 200 |
+| `qrs` | QRS duration | `ms` | 120 |
+| `qt` | QT interval, not corrected | `ms` | none |
+| `qtc` | QT interval corrected for heart rate | `ms` | 450, 460, 500 |
+| `p_amp` | P-wave amplitude | `mV` | none |
+| `r_amp` | R-wave amplitude | `mV` | none |
+| `s_amp` | S-wave amplitude | `mV` | none |
+| `t_amp` | T-wave amplitude | `mV` | none |
+| `st` | ST-segment level | `mV` | 0.1 |
+
+The QTc cutoffs 450 and 460 are the usual limits for men and women. Samples carry no sex field, so all three QTc cutoffs apply to every sample.
 
 `localize_box` and `box_wave` have the same format. `localize_box` is a perception question ("Where is the first T wave in lead V2?"). `box_wave` is a grounding instruction ("Box the T wave of beat 2 in lead II").
 
@@ -249,7 +271,7 @@ Counterfactual groups and the pointing test set use test-fold records only. A la
 | E03 | Every target is inside the image, and every box has `x1 < x2` and `y1 < y2`. When `render` is not `null`, `panel` is a valid index, `lead` equals the panel's lead, and `signal_ref` times are inside the panel's time window. When `render` is `null`, `targets` is empty. |
 | E04 | The coordinates in `answer.text` match `targets` in number, kind, and order, each within 1 unit of the 0 to 1000 conversion. |
 | E05 | Each target with a `signal_ref` is within 0.5 px of the position computed by the [mapping](#signal-to-pixel-mapping). |
-| E06 | The answer type, unit, value, and targets match the task's row in [Tasks](#tasks). |
+| E06 | The answer type, unit, value, and targets match the task's row in [Tasks](#tasks). `measure` is present exactly when the task needs one, and its unit in [Measures](#measures) equals `answer.unit`. |
 | E07 | `split` and `strat_fold` follow [Splits](#splits). |
 | E08 | When `reasoning` is present and the value is a number, the reasoning contains that number, within 0.5, or within 0.005 for mV. |
 | E09 | `sample_id` values are unique, every group has at least 2 members, and every role is valid for its group kind. These checks cover all files passed in one run. |
@@ -270,9 +292,19 @@ messages = [
 
 The contract has no system prompt.
 
+Train on samples with `split` equal to `train`. Use `val` to choose checkpoints, and `test` only for the final evaluation. Group members, scans with `render: null`, and rephrased questions are ordinary samples. They need no special handling in training.
+
+The contract does not decide the following. Training chooses them:
+
+- Whether to train with `reasoning`, and on what share of the samples that have it.
+- Thinking mode and how the chat template handles it. The coordinate probe ran with thinking off.
+- The image resolution passed to Qwen, such as `min_pixels` and `max_pixels`. A full page is 2200×1700 px. Coordinates in model units do not depend on this choice.
+- Loss masking, for example computing the loss on the assistant turn only.
+- How to sample across tasks, wordings, and groups.
+
 ## Scoring
 
-Score against `answer.value` and `targets`, not against `answer.text`. The metrics below come from the proposal. Training and evaluation own the final scoring code.
+Score against `answer.value` and `targets`, not against `answer.text`. The metrics below come from the proposal. Training and evaluation own the final scoring code. Change the rules in this section only together with data preparation, so that every scorer agrees.
 
 | Task | Metric from the proposal |
 |------|--------------------------|
@@ -286,7 +318,15 @@ Score against `answer.value` and `targets`, not against `answer.text`. The metri
 | `measure_steps` | Each step separately: each point as in `point_fiducial`, then the value as in `interval` or `amplitude` |
 | `diagnosis` | Accuracy, F1, and AUC, as ECGBench reports them |
 
-The clinical cutoffs are PR 120 and 200 ms, QRS 120 ms, QTc 450, 460, and 500 ms, and ST elevation 0.1 mV.
+The clinical cutoffs come from `answer.measure` in [Measures](#measures).
+
+The rules for numbers:
+
+- **Reading the output.** Take the number on the last line of the model output, followed by its unit. For `measure_steps`, read the points from the first line that holds `point_2d` objects. Zero-shot models may answer with `point_2d` or `bbox_2d`. Score a box against a point by the box center.
+- **Malformed output.** An output with no readable value or point counts as wrong on every metric. It stays in the denominator.
+- **Tolerance.** An error equal to the tolerance passes. With a truth of 160 ms, 180 ms is within ±20 ms.
+- **Cutoffs.** For each cutoff `c` of the measure, the answer is on the correct side when `(prediction >= c) == (truth >= c)`. A value equal to the cutoff counts as above it. Check every cutoff of the measure, and report each one, as well as whether all of them are correct.
+- **Report each metric separately.** For example, `interval` gives the share within ±20 ms, the share correct for each cutoff, and the share correct for all cutoffs.
 
 To convert a pointing error to time and voltage, first convert the predicted point from model units to pixels. Then map the predicted pixel and the target pixel through the inverse homography, back to the undistorted page. Divide the x difference by the panel's `px_per_s` and the y difference by its `px_per_mv`. Use the panel named in `targets[].panel`. With the identity homography, the inverse step changes nothing.
 

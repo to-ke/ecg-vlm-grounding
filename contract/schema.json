@@ -32,13 +32,22 @@
         "unit": {
           "anyOf": [
             {
-              "type": "string"
+              "$ref": "#/$defs/Unit"
             },
             {
               "type": "null"
             }
-          ],
-          "title": "Unit"
+          ]
+        },
+        "measure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Measure"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "text": {
           "title": "Text",
@@ -49,6 +58,7 @@
         "type",
         "value",
         "unit",
+        "measure",
         "text"
       ],
       "title": "Answer",
@@ -183,8 +193,7 @@
           "$ref": "#/$defs/GroupKind"
         },
         "role": {
-          "title": "Role",
-          "type": "string"
+          "$ref": "#/$defs/Role"
         },
         "edit": {
           "anyOf": [
@@ -246,6 +255,23 @@
       ],
       "title": "ImageRef",
       "type": "object"
+    },
+    "Measure": {
+      "description": "What a numeric answer measures. Its row in MEASURES gives the unit and clinical cutoffs.",
+      "enum": [
+        "rr",
+        "pr",
+        "qrs",
+        "qt",
+        "qtc",
+        "p_amp",
+        "r_amp",
+        "s_amp",
+        "t_amp",
+        "st"
+      ],
+      "title": "Measure",
+      "type": "string"
     },
     "Panel": {
       "additionalProperties": false,
@@ -476,6 +502,17 @@
       "title": "Render",
       "type": "object"
     },
+    "Role": {
+      "enum": [
+        "original",
+        "edited",
+        "control",
+        "plain",
+        "pointed"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
     "Source": {
       "additionalProperties": false,
       "properties": {
@@ -543,6 +580,15 @@
       "title": "Task",
       "type": "string"
     },
+    "Unit": {
+      "enum": [
+        "ms",
+        "mV",
+        "bpm"
+      ],
+      "title": "Unit",
+      "type": "string"
+    },
     "Wording": {
       "enum": [
         "template",
@@ -559,7 +605,7 @@
       "type": "string"
     },
     "contract_version": {
-      "const": 1,
+      "const": 2,
       "title": "Contract Version",
       "type": "integer"
     },

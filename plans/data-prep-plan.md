@@ -95,7 +95,8 @@ From change 2 onward, every generated sample must pass the change 1 validator. T
 - [x] Unit: `pytest ecgdata/tests/test_validate.py`. The valid examples pass, and each broken example fails with its own error code and no other.
 - [x] Live: `python -m ecgdata.validate contract/examples/valid` exits 0. `python -m ecgdata.validate contract/examples/broken` exits non-zero and lists one error per file.
 - [x] Cold read: an agent with only SPEC.md and the examples wrote a loader and a scorer. Its 13 findings were fixed in commit "fix: close gaps found by a cold read".
-- [x] Step 0 probe run on Colab (L4, 2026-11-25). Qwen3.5-4B and -9B both answer in 0 to 1000 units, so `contract_version` stays 1. Verdict and raw outputs are in SPEC.md and `ecgdata/probe_qwen_coords_result.json`.
+- [x] Step 0 probe run on Colab (L4, 2026-11-25). Qwen3.5-4B and -9B both answer in 0 to 1000 units, so the coordinate format did not change. Verdict and raw outputs are in SPEC.md and `ecgdata/probe_qwen_coords_result.json`.
+- [x] Second cold read (2026-11-25): a fresh agent with only `contract/` and the validator wrote the Qwen conversion and the `interval` scorer, and listed 18 assumptions. The fixes are contract version 2: `answer.measure` with a measures table of units and cutoffs, closed lists for `unit` and `role`, exact scoring rules, the reasoning separator, a list of choices left to training, and a control example. This stands in for the partner's read and does not replace it.
 - [ ] Live: the partner reads `SPEC.md` cold and writes the Qwen chat-message conversion and the scorer for one task with no help from me. Any question they ask becomes a spec edit.
 - [ ] Perf: skip, no perf surface.
 

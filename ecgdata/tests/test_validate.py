@@ -70,7 +70,7 @@ def _write_variant(tmp_path, mutate):
 
 
 def test_group_with_one_member_is_rejected(tmp_path):
-    out = _write_variant(tmp_path, lambda ss: [s for s in ss if s["sample_id"] != "ptbxl_00005__r0__rate_edited"])
+    out = _write_variant(tmp_path, lambda ss: [s for s in ss if s["sample_id"] not in ("ptbxl_00005__r0__rate_edited", "ptbxl_00005__r0__rate_control")])
     assert codes(out) == {"E09"}
 
 
@@ -98,14 +98,38 @@ def test_cli_exit_codes():
         assert f"E0{n}" in broken.stdout
 
 
-def test_wrong_unit_with_reasoning_reports_e06_without_crashing(tmp_path):
-    def wrong_unit(ss):
+def _edit_answer(sample_id, **changes):
+    def edit(ss):
         for s in ss:
-            if s["sample_id"] == "ptbxl_00001__r0__interval_pr":
-                s["answer"]["unit"] = "s"
+            if s["sample_id"] == sample_id:
+                s["answer"].update(changes)
         return ss
+    return edit
 
-    assert codes(_write_variant(tmp_path, wrong_unit)) == {"E06"}
+
+def test_unit_wrong_for_task_with_reasoning_reports_e06(tmp_path):
+    edit = _edit_answer("ptbxl_00001__r0__interval_pr", unit="mV")
+    assert codes(_write_variant(tmp_path, edit)) == {"E06"}
+
+
+def test_unit_outside_the_unit_list_fails_schema(tmp_path):
+    edit = _edit_answer("ptbxl_00001__r0__interval_pr", unit="s")
+    assert codes(_write_variant(tmp_path, edit)) == {"E01"}
+
+
+def test_interval_without_measure_reports_e06(tmp_path):
+    edit = _edit_answer("ptbxl_00001__r0__interval_pr", measure=None)
+    assert codes(_write_variant(tmp_path, edit)) == {"E06"}
+
+
+def test_measure_in_the_wrong_unit_reports_e06(tmp_path):
+    edit = _edit_answer("ptbxl_00001__r0__interval_pr", measure="st")
+    assert codes(_write_variant(tmp_path, edit)) == {"E06"}
+
+
+def test_measure_on_a_task_without_one_reports_e06(tmp_path):
+    edit = _edit_answer("ptbxl_00003__r0__diagnosis", measure="pr")
+    assert codes(_write_variant(tmp_path, edit)) == {"E06"}
 
 
 def test_target_on_real_scan_without_render_is_rejected(tmp_path):

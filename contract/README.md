@@ -2,9 +2,9 @@
 
 The interface between data preparation and training/eval. Data prep owns this folder. Training/eval reads it.
 
-It will hold:
+It holds:
 
-- `SPEC.md`: the on-disk format of one sample, with `contract_version`.
+- `SPEC.md`: the on-disk format of one sample, with `contract_version`. Start here.
 - `schema.json`: the machine-readable form of the spec.
 - `examples/valid/` and `examples/broken/`: hand-written samples. Every valid example passes the validator, and every broken one fails it.
 
