@@ -6,6 +6,7 @@ from ecgdata.contract import (
     MEASURES,
     Answer,
     AnswerType,
+    Group,
     ImageRef,
     Measure,
     Question,
@@ -69,8 +70,8 @@ def near_cutoff(value: float, measure: Measure) -> bool:
     return any(abs(value - c) <= SMALL_BOX[spec.unit] + 1e-9 for c in spec.cutoffs)
 
 
-def make_sample(ctx: RecordContext, template_id: str, task: Task, text: str, answer: Answer,
-                tags: list[str] | None = None, suffix: str = "") -> Sample:
+def make_sample(ctx, template_id: str, task: Task, text: str, answer: Answer, tags: list[str] | None = None,
+                suffix: str = "", targets: list | None = None, group: Group | None = None) -> Sample:
     return Sample(
         sample_id=f"ptbxl_{ctx.source.record_id}__s{ctx.render.seed}__{template_id}{suffix}",
         contract_version=2,
@@ -79,7 +80,9 @@ def make_sample(ctx: RecordContext, template_id: str, task: Task, text: str, ans
         task=task,
         question=Question(text=text, template_id=template_id, wording=Wording.template),
         answer=answer,
+        targets=targets or [],
         render=ctx.render,
+        group=group,
         tags=tags or [],
     )
 

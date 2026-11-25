@@ -5,14 +5,13 @@ import shutil
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from ecgdata.build import SAMPLES, build_perception, load_measurements, pick_records, write_samples
+from ecgdata.build import SAMPLES, build_samples, load_measurements, pick_records, write_samples
 from ecgdata.contract import Sample, Split, Task
 from ecgdata.splits import MANIFEST, load_manifest
 from ecgdata.validate import validate_paths
 
 PILOT_DIR = Path(__file__).resolve().parents[1] / "contract" / "pilot"
 PER_TASK = 25
-MIN_PER_TASK = 10
 
 
 def select(samples: list[Sample], per_task: int, seed: int) -> list[Sample]:
@@ -53,7 +52,7 @@ def main() -> None:
 
     manifest = load_manifest(MANIFEST)
     ids = pick_records(manifest, load_measurements(), Split.test, args.records, args.seed)
-    built, _ = build_perception(ids, args.work, args.seed)
+    built, _ = build_samples(ids, args.work, args.seed, grounding=False)
     samples = [Sample.model_validate_json(line) for line in built.read_text(encoding="utf-8").splitlines() if line]
     pilot = freeze(select(samples, args.per_task, args.seed), args.work, args.out)
 

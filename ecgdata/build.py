@@ -6,11 +6,12 @@ from pathlib import Path
 
 import pandas as pd
 import wfdb
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from ecgdata.contract import Dataset, ImageRef, Measure, Sample, Source, Split
-from ecgdata.labels import fiducial_path
-from ecgdata.render import Rendered, render_records
+from ecgdata.grounding import GroundingContext, grounding_samples
+from ecgdata.labels import consistent_beats, fiducial_path, load_fiducials
+from ecgdata.render import Rendered, load_signal, render_records
 from ecgdata.sources import DATA, PTBXL, PTBXL_PLUS, load_ptbxl_database
 from ecgdata.splits import MANIFEST, load_manifest
 from ecgdata.templates import RecordContext, perception_samples
@@ -70,7 +71,16 @@ def write_samples(samples: list[Sample], path: Path) -> None:
         f.writelines(s.model_dump_json() + "\n" for s in samples)
 
 
-def build_perception(ids: list[int], out_dir: Path, seed: int = 0) -> tuple[Path, list[Rendered]]:
+def grounding_context(r: Rendered, source: Source, image: ImageRef, rng: random.Random) -> GroundingContext:
+    signal, leads, fs = load_signal(r.ecg_id)
+    fid = load_fiducials(r.ecg_id)
+    fid = fid.set_index(["ecg_id", "lead", "beat"]).loc[consistent_beats(fid)].reset_index()
+    return GroundingContext(source=source, image=image, render=r.render, fiducials=fid, signal=signal,
+                            leads=leads, fs=fs, rng=rng)
+
+
+def build_samples(ids: list[int], out_dir: Path, seed: int = 0, perception: bool = True,
+                  grounding: bool = True) -> tuple[Path, list[Rendered]]:
     manifest = load_manifest(MANIFEST)
     measurements = load_measurements()
     db = load_ptbxl_database(PTBXL)
@@ -78,20 +88,32 @@ def build_perception(ids: list[int], out_dir: Path, seed: int = 0) -> tuple[Path
     rendered = render_records(ids, out_dir / "images", {i: i for i in ids})
     samples = []
     for r in rendered:
-        ctx = RecordContext(
-            ecg_id=r.ecg_id,
-            source=ptbxl_source(f"{r.ecg_id:05d}", manifest),
-            image=image_ref(r.image, out_dir),
-            render=r.render,
-            measurements=measurements.get(r.ecg_id, {}),
-            scp_codes=tuple(db.loc[r.ecg_id, "scp_codes"]),
-            qrs_count=qrs.get(r.ecg_id),
-            rng=random.Random(seed * 1_000_003 + r.ecg_id),
-        )
-        samples += perception_samples(ctx)
+        source = ptbxl_source(f"{r.ecg_id:05d}", manifest)
+        image = image_ref(r.image, out_dir)
+        rng = random.Random(seed * 1_000_003 + r.ecg_id)
+        if perception:
+            samples += perception_samples(RecordContext(
+                ecg_id=r.ecg_id, source=source, image=image, render=r.render,
+                measurements=measurements.get(r.ecg_id, {}), scp_codes=tuple(db.loc[r.ecg_id, "scp_codes"]),
+                qrs_count=qrs.get(r.ecg_id), rng=rng))
+        if grounding:
+            samples += grounding_samples(grounding_context(r, source, image, rng))
     path = out_dir / "samples.jsonl"
     write_samples(samples, path)
     return path, rendered
+
+
+def draw_targets(sample: Sample, jsonl_dir: Path, out: Path) -> None:
+    im = Image.open(jsonl_dir / sample.image.path).convert("RGB")
+    d = ImageDraw.Draw(im)
+    for t in sample.targets:
+        if t.kind == "box":
+            d.rectangle(t.box_px, outline=(0, 0, 255), width=2)
+        else:
+            x, y = t.xy_px
+            d.ellipse((x - 5, y - 5, x + 5, y + 5), outline=(255, 0, 255), width=2)
+    d.multiline_text((20, 20), f"{sample.question.text}\n{sample.answer.text}", fill=(0, 0, 0))
+    im.save(out)
 
 
 def summarize(path: Path) -> pd.DataFrame:
@@ -107,11 +129,14 @@ def main() -> None:
     ap.add_argument("--split", type=Split, default=Split.train)
     ap.add_argument("--records", type=int, default=200)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--out", type=Path, default=SAMPLES / "perception_check")
+    ap.add_argument("--out", type=Path, default=SAMPLES / "check")
+    ap.add_argument("--only", choices=("perception", "grounding"))
+    ap.add_argument("--overlays", type=int, default=0, help="draw targets of this many random samples")
     args = ap.parse_args()
     manifest = load_manifest(MANIFEST)
     ids = pick_records(manifest, load_measurements(), args.split, args.records, args.seed)
-    path, rendered = build_perception(ids, args.out, args.seed)
+    path, rendered = build_samples(ids, args.out, args.seed, perception=args.only != "grounding",
+                                   grounding=args.only != "perception")
     issues = validate_paths([path], manifest)
     total = sum(1 for _ in path.open(encoding="utf-8"))
     print(f"{len(rendered)} records rendered, {total} samples -> {path}")
@@ -119,6 +144,12 @@ def main() -> None:
     print(f"validator issues: {len(issues)}")
     for i in issues[:20]:
         print(i)
+    with_targets = [s for s in (Sample.model_validate_json(line) for line in path.read_text(encoding="utf-8").splitlines())
+                    if s.targets]
+    overlay_dir = args.out / "overlays"
+    overlay_dir.mkdir(exist_ok=True)
+    for s in random.Random(args.seed).sample(with_targets, min(args.overlays, len(with_targets))):
+        draw_targets(s, args.out, overlay_dir / f"{s.sample_id}.png")
 
 
 if __name__ == "__main__":

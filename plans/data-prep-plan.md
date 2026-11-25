@@ -249,13 +249,21 @@ Depends on: perception-template-samples.
 
 ## 7. `grounding-template-samples`
 
-- [ ] Depends on: 5.
-- [ ] Files: `ecgdata/templates.py`, `ecgdata/tests/test_grounding.py`.
-- [ ] Builds four grounding tasks. Point-to-fiducial. Box-a-wave, with the box spanning the onset to the offset of the wave and the min to the max voltage over that span. Step-by-step measure, which outputs two points, then the boxes counted, then ms. Consistency pairs, the same question with and without pointing. Targets come from the fiducial times through the mapping.
+- [x] Depends on: 5.
+- [x] Files: `ecgdata/grounding.py`, `ecgdata/build.py`, `ecgdata/tests/test_grounding.py`.
+- [x] Builds four grounding tasks. Point-to-fiducial. Box-a-wave, with the box spanning the onset to the offset of the wave and the min to the max voltage over that span. Step-by-step measure, which outputs two points, then the boxes counted, then ms. Consistency pairs, the same question with and without pointing. Targets come from the fiducial times through the mapping.
 
-- [ ] Unit: a fixture with known fiducials. The target pixels equal the mapping output, and the step answer's box count times 40 ms equals the interval within half a box.
-- [ ] Live: validator passes, which includes rule 5, mapping consistency. Save overlays of targets for 20 random samples and look at them.
+- [x] Unit: a fixture with known fiducials. The target pixels equal the mapping output, and the step answer's box count times 40 ms equals the interval within half a box.
+- [x] Live: validator passes, which includes rule 5, mapping consistency. Save overlays of targets for 20 random samples and look at them.
 - [ ] Perf: skip, no perf surface.
+
+**Change 7 notes (run 2026-11-25).**
+
+- Build: `python -m ecgdata.build --records 100 --only grounding --overlays 20 --out data/samples/grounding_check`. Without `--only`, the builder writes perception and grounding samples together.
+- Live: 100 train records gave 796 samples: point_fiducial 200, box_wave 197, localize_box 99, measure_steps 200 (100 step measurements and 100 pointed consistency members), and amplitude 100 (the plain consistency members). The validator reports 0 issues, including E04 (answer coordinates), E05 (mapping), and the manifest check. Twenty overlays are in `data/samples/grounding_check/overlays/`, and a tiled sheet of 8 is in `overlay_sheet.png`. Boxes enclose their waves, and points sit on R peaks, QRS onsets, and T-wave offsets.
+- Targets come only from `consistent_beats` (change 3). A beat counts in a panel only when all 12 of its fiducials fall inside that panel's time window, and beats are numbered from 1 within the panel. Fiducial times are rounded to the nearest sample so that `signal_ref` and the pixel mapping agree exactly.
+- Step measurements cover RR (two R peaks in the lead II rhythm strip), PR (P onset to QRS onset), and QRS (QRS onset to offset). The box count is rounded to half a small box. Consistency pairs ask for the R-wave amplitude from QRS onset to R peak, only where it is at least 0.2 mV, as a plain amplitude question and as a pointed `measure_steps` question in one group.
+- These values come from one beat's fiducials, not from the agreed per-record table, because a question about one beat must be answered from that beat.
 
 ```
 /opsx:propose grounding-template-samples
