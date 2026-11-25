@@ -12,7 +12,6 @@ Each top-level folder has one owner. If you edit only your own folders, two peop
 | `ecgdata/` | Data prep | Python package for loading, labelling, rendering, and generating samples, plus its tests, notebooks, and `requirements.txt`. |
 | `ecgtrain/` | Training/eval | Python package for training, inference, and scoring, plus its tests, notebooks, and `requirements.txt`. |
 | `plans/` | Both | One plan file per person. Do not edit the other person's plan. |
-| `openspec/` | Both | One folder per change, so changes never collide. See the naming rule below. |
 | `data/` | Nobody (git-ignored) | Generated datasets, renders, and caches. Keep them local or on Google Drive. |
 
 ## Rules for working on `main`
@@ -22,6 +21,5 @@ Each top-level folder has one owner. If you edit only your own folders, two peop
 3. Add dependencies to your own `requirements.txt` (`ecgdata/` or `ecgtrain/`), never to a shared root file.
 4. Commit small, push often, and pull with `git pull --rebase` so history stays a straight line.
 5. Keep notebooks inside your own folder: `ecgdata/notebooks/` or `ecgtrain/notebooks/`.
-6. OpenSpec spec names start with the owner's prefix, `data-` or `train-`. Two archived changes then never write the same `openspec/specs/<name>/spec.md`.
 
-Root files (`README.md`, `.gitignore`, `.gitattributes`, `openspec/config.yaml`) are shared. Change them rarely, and in a commit of their own.
+Root files (`README.md`, `.gitignore`, `.gitattributes`) are shared. Change them rarely, and in a commit of their own.

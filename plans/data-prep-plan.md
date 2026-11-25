@@ -2,7 +2,7 @@
 
 Goal: turn the data half of the proposal (Data sources, Synthetic perception data, Fine-grained grounding, Leakage controls) into changes that each end in a check, in dependency order. Change 1 is a data contract the training/eval partner can build against before any pipeline exists.
 
-Status: plan only. No code and no OpenSpec files yet.
+Status: change 1 in progress. OpenSpec is not used. Each change's `/opsx:propose` block is kept only as a summary of its what, why, done check, and dependencies.
 
 ## Landing order and dependency graph
 
