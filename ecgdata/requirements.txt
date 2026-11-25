@@ -1,0 +1,6 @@
+pydantic>=2
+pillow
+pytest
+# probe_qwen_coords.py runs on Colab only, where these are preinstalled:
+# torch
+# transformers
