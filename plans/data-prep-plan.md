@@ -2,7 +2,7 @@
 
 Goal: turn the data half of the proposal (Data sources, Synthetic perception data, Fine-grained grounding, Leakage controls) into changes that each end in a check, in dependency order. Change 1 is a data contract the training/eval partner can build against before any pipeline exists.
 
-Status: change 1 in progress. OpenSpec is not used. Each change's `/opsx:propose` block is kept only as a summary of its what, why, done check, and dependencies.
+Status: change 1 built (Colab probe and partner read-through pending). OpenSpec is not used. Each change's `/opsx:propose` block is kept only as a summary of its what, why, done check, and dependencies.
 
 ## Landing order and dependency graph
 
@@ -77,7 +77,7 @@ From change 2 onward, every generated sample must pass the change 1 validator. T
 
 **Signal-to-pixel mapping.** Each panel stores `{lead, t_start_s, t_end_s, x0_px, px_per_s, baseline_y_px, px_per_mV}` in clean-canvas coordinates. One 3×3 `homography` maps the clean canvas to the final image. It is the identity matrix when no geometric distortion was applied. A signal point `(lead, t, mV)` maps to `H · (x0 + (t − t_start)·px_per_s, baseline − mV·px_per_mV, 1)`. Pixel coordinates are continuous, with the origin at the top-left corner of the image and y pointing down. Beats are numbered from 1, counting complete beats visible inside that lead's panel.
 
-**Two coordinate spaces, kept on purpose.** `targets` holds exact float pixels, so scoring can convert distance back to ms and mV. `answer.text` holds what the model emits, in the checkpoint's format from step 0. The validator checks that the two agree. Pixels stay canonical because crops (change 13) and resizing would otherwise need every label rewritten by hand. Resolution note (inferred): on a render about 2200 px wide, one unit of a 0–1000 grid is about 2.2 px, roughly 11 ms at 25 mm/s. That is finer than the ±20 ms scoring tolerance, so 0–1000 quantization does not cost accuracy.
+**Two coordinate spaces, kept on purpose.** `targets` holds exact float pixels, so scoring can convert distance back to ms and mV. `answer.text` holds what the model emits, in the checkpoint's format from step 0. The validator checks that the two agree. Pixels stay canonical because crops (change 13) and resizing would otherwise need every label rewritten by hand. Resolution note (corrected after the cold read): on a render about 2200 px wide, one unit of a 0–1000 grid is about 2.2 px, roughly 11 ms at 25 mm/s. Rounding alone puts a perfect answer up to about 5.5 ms off, a quarter of the ±20 ms tolerance. Score points in pixels against `targets`. Per-lead crops (change 13) shrink the error.
 
 **Validator rules.** Each rule has an error code, so a failure names what broke:
 
@@ -92,8 +92,10 @@ From change 2 onward, every generated sample must pass the change 1 validator. T
 
 **Examples.** About 8 valid samples. Together they cover one perception task, one grounding point, one grounding box, one step-by-step measurement, one diagnosis, one counterfactual pair member, and one real-scan sample with `render: null`. Add one broken sample per rule. The examples share one small placeholder PNG (decided). The validator checks geometry, not image content.
 
-- [ ] Unit: `pytest ecgdata/tests/test_validate.py`. The valid examples pass, and each broken example fails with its own error code and no other.
-- [ ] Live: `python -m ecgdata.validate contract/examples/valid` exits 0. `python -m ecgdata.validate contract/examples/broken` exits non-zero and lists one error per file.
+- [x] Unit: `pytest ecgdata/tests/test_validate.py`. The valid examples pass, and each broken example fails with its own error code and no other.
+- [x] Live: `python -m ecgdata.validate contract/examples/valid` exits 0. `python -m ecgdata.validate contract/examples/broken` exits non-zero and lists one error per file.
+- [x] Cold read: an agent with only SPEC.md and the examples wrote a loader and a scorer. Its 13 findings were fixed in commit "fix: close gaps found by a cold read".
+- [ ] Step 0 probe run on Colab, with the verdict recorded in SPEC.md.
 - [ ] Live: the partner reads `SPEC.md` cold and writes the Qwen chat-message conversion and the scorer for one task with no help from me. Any question they ask becomes a spec edit.
 - [ ] Perf: skip, no perf surface.
 
