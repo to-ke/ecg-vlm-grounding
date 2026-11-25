@@ -196,13 +196,21 @@ Depends on: ecg-data-contract.
 
 ## 5. `perception-template-samples`
 
-- [ ] Depends on: 2, 3, 4.
-- [ ] Files: `ecgdata/templates.py`, `ecgdata/build.py`, `ecgdata/tests/test_templates.py`.
-- [ ] Builds templated questions for layout, count, rate, interval, amplitude, comparison, and diagnosis, from the label table and PTB-XL statements. Each record is rendered and written as contract samples. Comparison questions are generated at the clinical cutoffs (PR 120/200, QRS 120, QTc 450/460/500, ST 0.1 mV), and each one is tagged `near_cutoff` when the true value is within one small box of its cutoff.
+- [x] Depends on: 2, 3, 4.
+- [x] Files: `ecgdata/templates.py`, `ecgdata/build.py`, `ecgdata/tests/test_templates.py`.
+- [x] Builds templated questions for layout, count, rate, interval, amplitude, comparison, and diagnosis, from the label table and PTB-XL statements. Each record is rendered and written as contract samples. Comparison questions are generated at the clinical cutoffs (PR 120/200, QRS 120, QTc 450/460/500, ST 0.1 mV), and each one is tagged `near_cutoff` when the true value is within one small box of its cutoff.
 
-- [ ] Unit: one template per task on a fixture record. The answer equals the label table value.
-- [ ] Live: generate from 200 train records. The validator passes on 100%. Report counts per task and the near-cutoff share.
+- [x] Unit: one template per task on a fixture record. The answer equals the label table value.
+- [x] Live: generate from 200 train records. The validator passes on 100%. Report counts per task and the near-cutoff share.
 - [ ] Perf: skip. Render cost was measured in change 4.
+
+**Change 5 notes (run 2026-11-25).**
+
+- Build: `python -m ecgdata.build --records 200 --out data/samples/perception_check`. It picks non-excluded records of the split with a seeded sample, renders them through change 4, writes `samples.jsonl` with images in `images/`, and validates the result against the split manifest.
+- Live: 200 train records gave 3,082 samples, and the validator reports 0 issues (with `--manifest`, on WSL and on Windows). Per task: interval 940, comparison 751, layout 400, amplitude 400, diagnosis 200, rate 199, count 192.
+- Near-cutoff share: comparison 82%, interval 53%, amplitude 10%. By measure, the tag covers 98% of PR, 92% of QRS, and 79% of QTc interval samples, because one small box (40 ms) around the PR cutoffs 120 and 200 spans 80 to 240 ms. **Open question for the user:** a narrower definition, such as the 20 ms scoring tolerance, would make the subset more useful. Changing it is a SPEC edit, so it is left as is.
+- Comparison answers follow prevalence: "yes" is 54% for PR, 26% for QTc, 9% for QRS, and 2% for ST. Change 14 should balance yes and no when it builds the pools.
+- Rules: values are rounded the way the answer text shows them (ms and bpm to integers, mV to 2 decimals), and near-cutoff and comparison use the rounded value. Comparison questions say "at least", which matches the SPEC rule that a value equal to the cutoff counts as above it, and each asks about the cutoff closest to the true value. QRS counts are kept only when ECGDeli's lead II R-peak count equals 12SL's QRS count (96% of records). P-wave amplitude is never asked when the agreed value is below 0.03 mV.
 
 ```
 /opsx:propose perception-template-samples
