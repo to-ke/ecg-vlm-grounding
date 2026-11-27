@@ -40,6 +40,7 @@ def ctx(tmp_path):
     Image.new("RGB", (2200, 1700), "white").save(image)
     source = Source(dataset=Dataset.ptbxl, record_id="00042", patient_id="77", strat_fold=4, split=Split.train)
     return GroundingContext(source=source, image=image_ref(image, tmp_path), render=kit_like_render(),
+                            id_prefix="ptbxl_00042__s7",
                             fiducials=synthetic_fiducials(), signal=synthetic_signal(), leads=list(LEADS), fs=FS,
                             rng=random.Random(3))
 

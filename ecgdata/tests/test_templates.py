@@ -37,6 +37,7 @@ def context(tmp_path) -> RecordContext:
     Image.new("RGB", (2200, 1700), "white").save(image)
     source = Source(dataset=Dataset.ptbxl, record_id="00042", patient_id="77", strat_fold=4, split=Split.train)
     return RecordContext(ecg_id=42, source=source, image=image_ref(image, tmp_path), render=kit_like_render(),
+                         id_prefix="ptbxl_00042__s7",
                          measurements=MEASUREMENTS, scp_codes=("SR", "NORM"), qrs_count=12, rng=random.Random(0))
 
 

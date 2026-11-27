@@ -71,12 +71,13 @@ def write_samples(samples: list[Sample], path: Path) -> None:
         f.writelines(s.model_dump_json() + "\n" for s in samples)
 
 
-def grounding_context(r: Rendered, source: Source, image: ImageRef, rng: random.Random) -> GroundingContext:
+def grounding_context(r: Rendered, source: Source, image: ImageRef, id_prefix: str,
+                      rng: random.Random) -> GroundingContext:
     signal, leads, fs = load_signal(r.ecg_id)
     fid = load_fiducials(r.ecg_id)
     fid = fid.set_index(["ecg_id", "lead", "beat"]).loc[consistent_beats(fid)].reset_index()
-    return GroundingContext(source=source, image=image, render=r.render, fiducials=fid, signal=signal,
-                            leads=leads, fs=fs, rng=rng)
+    return GroundingContext(source=source, image=image, render=r.render, id_prefix=id_prefix, fiducials=fid,
+                            signal=signal, leads=leads, fs=fs, rng=rng)
 
 
 def build_samples(ids: list[int], out_dir: Path, seed: int = 0, perception: bool = True,
@@ -91,13 +92,14 @@ def build_samples(ids: list[int], out_dir: Path, seed: int = 0, perception: bool
         source = ptbxl_source(f"{r.ecg_id:05d}", manifest)
         image = image_ref(r.image, out_dir)
         rng = random.Random(seed * 1_000_003 + r.ecg_id)
+        id_prefix = f"ptbxl_{source.record_id}__s{r.render.seed}"
         if perception:
             samples += perception_samples(RecordContext(
-                ecg_id=r.ecg_id, source=source, image=image, render=r.render,
+                ecg_id=r.ecg_id, source=source, image=image, render=r.render, id_prefix=id_prefix,
                 measurements=measurements.get(r.ecg_id, {}), scp_codes=tuple(db.loc[r.ecg_id, "scp_codes"]),
                 qrs_count=qrs.get(r.ecg_id), rng=rng))
         if grounding:
-            samples += grounding_samples(grounding_context(r, source, image, rng))
+            samples += grounding_samples(grounding_context(r, source, image, id_prefix, rng))
     path = out_dir / "samples.jsonl"
     write_samples(samples, path)
     return path, rendered

@@ -50,7 +50,8 @@ class RecordContext:
     ecg_id: int
     source: Source
     image: ImageRef
-    render: Render
+    render: Render | None
+    id_prefix: str
     measurements: dict[tuple[Measure, str], float]
     scp_codes: tuple[str, ...]
     qrs_count: int | None
@@ -73,7 +74,7 @@ def near_cutoff(value: float, measure: Measure) -> bool:
 def make_sample(ctx, template_id: str, task: Task, text: str, answer: Answer, tags: list[str] | None = None,
                 suffix: str = "", targets: list | None = None, group: Group | None = None) -> Sample:
     return Sample(
-        sample_id=f"ptbxl_{ctx.source.record_id}__s{ctx.render.seed}__{template_id}{suffix}",
+        sample_id=f"{ctx.id_prefix}__{template_id}{suffix}",
         contract_version=2,
         image=ctx.image,
         source=ctx.source,
@@ -95,6 +96,8 @@ def grid_panels(render: Render) -> list[list[str]]:
 
 
 def layout(ctx: RecordContext) -> Iterator[Sample]:
+    if ctx.render is None:
+        return
     strip = [p for p in ctx.render.panels if p.t_end_s - p.t_start_s >= RHYTHM_STRIP_S]
     if strip:
         lead = strip[0].lead

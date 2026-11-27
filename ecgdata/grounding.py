@@ -58,6 +58,7 @@ class GroundingContext:
     source: Source
     image: ImageRef
     render: Render
+    id_prefix: str
     fiducials: pd.DataFrame
     signal: np.ndarray
     leads: list[str]
@@ -242,7 +243,7 @@ def consistency_pair(ctx: GroundingContext) -> Iterator[Sample]:
     beat, base, peak, amp = ctx.rng.choice(candidates)
     where = panel_phrase(ctx.render, beat.panel)
     ordinal = ORDINALS.get(beat.number, f"number {beat.number}")
-    gid = f"ptbxl_{ctx.source.record_id}__s{ctx.render.seed}__cons_r_amp__p{beat.panel}b{beat.number}"
+    gid = f"{ctx.id_prefix}__cons_r_amp__p{beat.panel}b{beat.number}"
     labels = [f"QRS onset of beat {beat.number}", f"R peak of beat {beat.number}"]
     plain = make_sample(
         ctx, "cons_r_amp_plain_v1", Task.amplitude,

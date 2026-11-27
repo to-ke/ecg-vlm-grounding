@@ -349,12 +349,21 @@ Depends on: ptbxl-split-manifest, clean-render-with-mapping, grounding-template-
 
 ## 11. `ecg-image-db-real-test-set`
 
-- [ ] Depends on: 2, 3.
-- [ ] Files: `ecgdata/real_images.py`, `ecgdata/tests/test_real_images.py`.
-- [ ] Builds perception samples on real scans and photos from ECG-Image-Database, with `render: null` and no pixel targets. Answers come from the agreed labels when the source is PTB-XL. It also records which synthetic render each one pairs with, for the RQ4 comparison.
+- [x] Depends on: 2, 3.
+- [x] Files: `ecgdata/real_images.py`. No unit box is planned for this change, so there is no test file.
+- [x] Builds perception samples on real scans and photos from ECG-Image-Database, with `render: null` and no pixel targets. Answers come from the agreed labels when the source is PTB-XL. It also records which synthetic render each one pairs with, for the RQ4 comparison.
 
-- [ ] Live: validator passes. No record overlaps the training pool. Count per degradation type is reported.
+- [x] Live: validator passes. No record overlaps the training pool. Count per degradation type is reported.
 - [ ] Perf: skip, no perf surface.
+
+**Change 11 notes (run 2026-11-26).**
+
+- Source: ECG-Image-Database on Kaggle (`physionet/ecg-image-database`), licensed CC BY-ND 4.0. Only its `D0` folder comes from PTB-XL, so only `D0` has agreed labels. `D0` is 21.45 GB for 977 records. The build uses a seeded sample of 200 records with all 10 image variants (2,000 images, 4.2 GB). `python -m ecgdata.real_images --fetch 200` downloads them into `data/raw/ecg-image-database/` with HTTP range requests, without the 33 GB zip, and skips files already present.
+- Samples point at the original files and never copy, crop, or edit them, because the licence forbids derivatives. `image.path` is a relative path into `data/raw/`.
+- Degradation type is a tag such as `degradation:scan_color`, from the variant number in the paper's Table 1: 02 digital PNG, 04 colour scan, 05 grayscale scan, 06 phone photo, 07 photo of a monitor, 10 phone photo after stains, 11 phone photo after mold, 12 colour scan after mold, 13 grayscale scan after mold, 15 green-grid PNG.
+- Live: 26,580 samples from 200 records, 2,658 per degradation type. Per task: interval 9,270, comparison 7,480, amplitude 4,000, diagnosis 2,000, rate 1,960, count 1,870. Validator: 0 issues. Records in the training pool: 0. Every `D0` record is excluded from training in the split manifest, and so is every other record of the same patient.
+- Layout questions are not asked, because a real image has no render block to confirm the layout.
+- Pairing for the RQ4 comparison is in `pairs.csv`, next to `samples.jsonl`, which maps each real sample to the sample id the same template gets on the clean synthetic render of the same record (`ptbxl_<record>__s<record>__<template>`). The format needs no new field. Change 14 must build those synthetic counterparts for the 200 records.
 
 ```
 /opsx:propose ecg-image-db-real-test-set
