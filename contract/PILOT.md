@@ -7,7 +7,7 @@ The pilot set is a frozen set of 175 perception questions for zero-shot runs. It
 | Questions | 175, 25 per task: layout, count, rate, interval, amplitude, comparison, diagnosis |
 | Records | 50 PTB-XL records from fold 10 (`split` is `test`), none excluded in the split manifest |
 | Images | 50 clean renders, 2200×1700 px, no distortion (`render.homography` is the identity) |
-| `samples.jsonl` sha256 | `0f0c25e179f3baee47c1cd10a338c1435322ed259ae1595491150123565324fe` |
+| `samples.jsonl` sha256 | `9fa33c3bb51b159d2571475009874b1bf037fdea8a4ef7990a91aa984c1707ef` |
 | Images sha256 | `5056165b288e900e3a11bae7c32b473248181d2f4f251e2ceefa94f2cc69ed2e` |
 | Contract version | 2 |
 | Built | 2026-11-25 |

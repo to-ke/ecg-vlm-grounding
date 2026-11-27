@@ -94,7 +94,7 @@ A field the table marks "optional" may be left out, and then it takes its defaul
 | `reasoning` | object or `null` | Optional, default `null`. Step-by-step text written by Gemini from the true measurements: `{text, origin: "gemini"}`. `answer.text` never contains it. To train with reasoning, the assistant turn is `reasoning.text + "\n\n" + answer.text`, so the answer always comes last. |
 | `render` | object or `null` | How the image was drawn from the signal. `null` for real scans and photos. See [render](#render). |
 | `group` | object or `null` | Optional, default `null`. Links samples that belong together. See [group](#group). |
-| `tags` | list of strings | Optional, default `[]`. For example `near_cutoff`: the true value the question depends on is within one small box (40 ms or 0.1 mV) of a clinical cutoff, boundary included. Report scores on these samples as a separate subset as well as in the total. |
+| `tags` | list of strings | Optional, default `[]`. For example `near_cutoff`: the true value the question depends on is within the scoring tolerance (20 ms or 0.05 mV) of a clinical cutoff, boundary included. Report scores on these samples as a separate subset as well as in the total. |
 
 ### image
 

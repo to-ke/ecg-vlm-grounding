@@ -18,7 +18,7 @@ from ecgdata.contract import (
     Wording,
 )
 
-SMALL_BOX = {Unit.ms: 40.0, Unit.mV: 0.1}
+NEAR_CUTOFF = {Unit.ms: 20.0, Unit.mV: 0.05}
 MIN_P_AMP_MV = 0.03
 RHYTHM_STRIP_S = 10.0
 GRID_COLUMNS = 4
@@ -67,7 +67,7 @@ def value_text(value: float | int, unit: Unit) -> str:
 
 def near_cutoff(value: float, measure: Measure) -> bool:
     spec = MEASURES[measure]
-    return any(abs(value - c) <= SMALL_BOX[spec.unit] + 1e-9 for c in spec.cutoffs)
+    return any(abs(value - c) <= NEAR_CUTOFF[spec.unit] + 1e-9 for c in spec.cutoffs)
 
 
 def make_sample(ctx, template_id: str, task: Task, text: str, answer: Answer, tags: list[str] | None = None,
@@ -173,7 +173,7 @@ def comparison(ctx: RecordContext) -> Iterator[Sample]:
         yield make_sample(ctx, f"comparison_{measure.value}_v1", Task.comparison,
                           question.format(cutoff=cutoff, lead=lead),
                           Answer(type=AnswerType.yes_no, value=answer, unit=None, measure=None, text=answer),
-                          tags=["near_cutoff"] if abs(v - cutoff) <= SMALL_BOX[unit] + 1e-9 else [],
+                          tags=["near_cutoff"] if abs(v - cutoff) <= NEAR_CUTOFF[unit] + 1e-9 else [],
                           suffix=f"__{lead}" if lead else "")
 
 
