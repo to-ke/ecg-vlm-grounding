@@ -304,20 +304,23 @@ Depends on: clean-render-with-mapping.
 
 - [x] Depends on: 5.
 - [x] Files: `ecgdata/gemini.py`, `ecgdata/tests/test_filter.py`, `data/gemini_cache/` (generated).
-- [ ] Builds the Gemini rephrasings of each template and the reasoning chains conditioned on the true measurements. Calls are cached by input hash, so reruns cost nothing. The numeric filter rejects any output whose numbers, units, lead names, or beat numbers disagree with the sample. Spend is logged per call type.
+- [x] Builds the Gemini rephrasings of each template and the reasoning chains conditioned on the true measurements. Calls are cached by input hash, so reruns cost nothing. The numeric filter rejects any output whose numbers, units, lead names, or beat numbers disagree with the sample. Spend is logged per call type.
 
 - [x] Unit: the filter rejects a seeded set of corrupted outputs (wrong number, wrong unit, wrong lead, wrong beat) and accepts clean ones.
-- [ ] Live: run on 500 samples. Report the pass rate. Manually review 50 accepted outputs and record the error count in the change notes. **Blocked: missing credential. No `GEMINI_API_KEY` is set on this machine.**
-- [ ] Perf: dollars per 1k samples per call type, checked against the $400 and $600 budget lines. **Blocked with the live run.** `data/gemini_cache/spend.jsonl` logs tokens and dollars per call when it runs.
+- [x] Live: run on 500 samples. Report the pass rate. Manually review 50 accepted outputs and record the error count in the change notes.
+- [x] Perf: dollars per 1k samples per call type, checked against the $400 and $600 budget lines.
 
-**Change 9 notes (2026-11-25).**
+**Change 9 notes (2026-11-25, live run 2026-11-26).**
 
-- `gemini.py` has the filter, the cache, and a REST client for the Gemini `generateContent` API (model from `GEMINI_MODEL`, default `gemini-2.5-flash`). The client has never made a real call. It is untested until a key is available.
-- Cache: each response is stored under `data/gemini_cache/<kind>/<sha256 of model, kind and prompt>.json`, so a rerun with the same prompt makes no call.
-- Filter for rephrasings: the lead names, beat numbers (digits or ordinals), numbers with units, and bare numbers must match the template exactly.
-- Filter for reasoning: every lead and beat it names must appear in the question, the answer value must appear with its unit, and every number with a unit must be either the answer or a true measurement passed to the prompt, within 0.5 (or 0.005 mV).
-- Unit: 7 seeded corruptions (wrong beat, wrong lead, dropped beat, wrong number, wrong unit, invented measurement, missing answer) are rejected. Clean rephrasings and a clean reasoning pass. A cached response is returned without a key.
-- To run it: set `GEMINI_API_KEY`, then generate rephrasings and reasoning for 500 samples from `data/samples/perception_check`.
+- Model: `gemini-3.8-flash`, the default in `gemini.py` (override with `GEMINI_MODEL`). `gemini-2.5-flash` is closed to new users. The key is read from `GEMINI_API_KEY` or from the git-ignored `.env`.
+- Cache: each response is stored under `data/gemini_cache/<kind>/<sha256 of model, kind and prompt>.json`, so a rerun with the same prompt makes no call. Identical questions share one rephrasing, so 500 samples needed 74 rephrase calls.
+- Filter for rephrasings: lead names, beat numbers (digits or ordinals), numbers with units, and bare numbers must match the template exactly.
+- Filter for reasoning: if the question names leads, the reasoning may name only those (plus the answer lead for layout questions); a question that names no lead may be told which lead to read. Every number with a unit must be the answer, a true measurement passed to the prompt, a number in the question, a clinical cutoff, 60,000 ms, or a heart rate derived from a true RR interval (±1 bpm). Every small-box count (digits or words) must match one of those values within half a box. The answer value must appear with its unit.
+- Prompt: the reasoning prompt passes only the measurements the question needs (the asked measure; RR for rate and count; none for layout; the global intervals for diagnosis), and asks for where to look and what to measure on the grid.
+- Live, first prompt (all record measurements passed): 500/500 rephrasings and 485/500 reasoning texts passed. Manual review of 25 rephrasings and 25 reasoning texts: 0 wrong numbers, leads, units, or beats. But 9 of the 25 reasoning texts quoted the measurement list as if it were printed on the ECG ("from the recorded values of 158 ms, 108 ms, ..."), which teaches nothing about reading the image. The prompt was changed because of this.
+- Live, final prompt: 500/500 rephrasings and 500/500 reasoning texts pass. The 1,000 accepted samples (`wording: gemini_rephrase` or with `reasoning`) pass the validator, including E08. Manual review of 25 more reasoning texts: 0 wrong numbers, leads, units, or box counts. One text called a QTc of 472 ms unremarkable on a NORM record, a clinical slip the filter cannot catch.
+- Spend (introductory price, $0.75 and $3.75 per million input and output tokens, thinking included, until 2026-12-31): reasoning $2.95 per 1k samples, rephrasing $2.04 per 1k calls, about $0.30 per 1k samples after caching. At 50k samples that is about $150 for reasoning and $15 for rephrasing, under the $600 and $400 lines. Standard prices from 2027-01-01 are twice as high. This change spent $2.78 in all.
+- Unit: 7 seeded corruptions (wrong beat, wrong lead, dropped beat, wrong number, wrong unit, invented measurement, missing answer) and a wrong small-box count are rejected. Clean rephrasings and reasoning pass, including the allowed cases above. A cached response is returned without a key.
 
 ```
 /opsx:propose gemini-rephrase-and-filter

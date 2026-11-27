@@ -62,9 +62,37 @@ def test_corrupted_reasoning_fails(text, broken):
 
 def test_cached_answers_need_no_api_key(tmp_path, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr("ecgdata.gemini.dotenv_value", lambda name: None)
     path = tmp_path / "rephrase" / f"{cache_key('rephrase', 'hello')}.json"
     path.parent.mkdir()
     path.write_text(json.dumps({"text": "cached"}), encoding="utf-8")
     assert generate("rephrase", "hello", cache=tmp_path) == "cached"
     with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
         generate("rephrase", "not cached", cache=tmp_path)
+
+
+def test_reasoning_may_use_question_numbers_the_answer_lead_and_the_rate_constant():
+    rate = SAMPLES["ptbxl_00005__r0__rate_original"]
+    assert reasoning_problems(rate, "60,000 ms divided by an RR interval of 800 ms gives 75 bpm.", [(800.0, "ms")]) == []
+    cmp = SAMPLES["ptbxl_00007__r0__cmp_qrs"]
+    assert reasoning_problems(cmp, "In lead V1 the QRS lasts 104 ms, under 120 ms, so no.", [(104.0, "ms")]) == []
+    layout = SAMPLES["ecgdb_scan_0001__layout"]
+    assert reasoning_problems(layout, "The long strip at the bottom is lead II.", []) == []
+
+
+def test_thousands_separators_do_not_hide_an_invented_number():
+    rate = SAMPLES["ptbxl_00005__r0__rate_original"]
+    assert reasoning_problems(rate, "1,200 ms per beat gives 75 bpm.", [(800.0, "ms")])
+
+
+def test_reasoning_may_name_a_lead_to_read_when_the_question_names_none():
+    rate = SAMPLES["ptbxl_00005__r0__rate_original"]
+    assert reasoning_problems(rate, "In lead II, 60,000 ms over an RR interval of 800 ms gives 75 bpm.", [(800.0, "ms")]) == []
+
+
+def test_small_box_counts_must_match_a_true_measurement():
+    interval = SAMPLES["ptbxl_00001__r0__interval_pr"]
+    assert reasoning_problems(interval, "In lead II it spans four small boxes, so the PR interval is 160 ms.", TRUE) == []
+    assert reasoning_problems(interval, "In lead II it spans 4 small boxes, so the PR interval is 160 ms.", TRUE) == []
+    bad = reasoning_problems(interval, "In lead II it spans two small boxes, so the PR interval is 160 ms.", TRUE)
+    assert any("small boxes" in p for p in bad)
