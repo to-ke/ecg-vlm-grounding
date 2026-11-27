@@ -198,7 +198,7 @@ Depends on: ecg-data-contract.
 
 - [x] Depends on: 2, 3, 4.
 - [x] Files: `ecgdata/templates.py`, `ecgdata/build.py`, `ecgdata/tests/test_templates.py`.
-- [x] Builds templated questions for layout, count, rate, interval, amplitude, comparison, and diagnosis, from the label table and PTB-XL statements. Each record is rendered and written as contract samples. Comparison questions are generated at the clinical cutoffs (PR 120/200, QRS 120, QTc 450/460/500, ST 0.1 mV), and each one is tagged `near_cutoff` when the true value is within one small box of its cutoff.
+- [x] Builds templated questions for layout, count, rate, interval, amplitude, comparison, and diagnosis, from the label table and PTB-XL statements. Each record is rendered and written as contract samples. Comparison questions are generated at the clinical cutoffs (PR 120/200, QRS 120, QTc 450/460/500, ST 0.1 mV), and each one is tagged `near_cutoff` when the true value is within the scoring tolerance (20 ms or 0.05 mV) of its cutoff.
 
 - [x] Unit: one template per task on a fixture record. The answer equals the label table value.
 - [x] Live: generate from 200 train records. The validator passes on 100%. Report counts per task and the near-cutoff share.
