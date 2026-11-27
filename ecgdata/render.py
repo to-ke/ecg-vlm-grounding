@@ -34,6 +34,7 @@ MAX_ROTATION_DEG = 4.0
 MAX_CORNER_JITTER = 0.03
 PAGE_MARGIN = 0.02
 BACKDROP = (205, 200, 190)
+KIT_BATCH = 10
 TRACE_MAX_CHANNEL = 128
 HIT_RADIUS_PX = 1.5
 FLAT_SIGNAL_MV = 1e-6
@@ -52,8 +53,16 @@ def standard_lead(name: str) -> str:
     return {"AVR": "aVR", "AVL": "aVL", "AVF": "aVF"}.get(name.upper(), name.upper())
 
 
+def ptbxl_stem(ecg_id: int, root: Path = PTBXL) -> Path:
+    return root / "records500" / f"{ecg_id // 1000 * 1000:05d}" / f"{record_id(ecg_id)}_hr"
+
+
 def load_signal(ecg_id: int, root: Path = PTBXL) -> tuple[np.ndarray, list[str], float]:
-    rec = wfdb.rdrecord(str(root / "records500" / f"{ecg_id // 1000 * 1000:05d}" / f"{record_id(ecg_id)}_hr"))
+    return load_signal_at(ptbxl_stem(ecg_id, root))
+
+
+def load_signal_at(stem: Path) -> tuple[np.ndarray, list[str], float]:
+    rec = wfdb.rdrecord(str(stem))
     return rec.p_signal, [standard_lead(n) for n in rec.sig_name], float(rec.fs)
 
 
@@ -95,7 +104,8 @@ def run_kit(jobs: list[dict]) -> dict[str, float]:
         f.writelines(json.dumps(j) + "\n" for j in jobs)
     try:
         proc = subprocess.run([KIT_PYTHON, str(DRIVER), f.name], cwd=KIT_DIR, capture_output=True, text=True,
-                              env={**os.environ, "PYTHONPATH": str(KIT_DIR), "TF_CPP_MIN_LOG_LEVEL": "3"})
+                              env={**os.environ, "PYTHONPATH": str(KIT_DIR), "TF_CPP_MIN_LOG_LEVEL": "3",
+                                   "MPLBACKEND": "Agg"})
     finally:
         os.unlink(f.name)
     if proc.returncode != 0:
@@ -104,28 +114,40 @@ def run_kit(jobs: list[dict]) -> dict[str, float]:
     return {d["id"]: d["seconds"] for d in done}
 
 
-def render_records(ecg_ids, out_dir: Path, seeds: dict[int, int], flags=CLEAN_FLAGS, root: Path = PTBXL) -> list[Rendered]:
+def render_records(ecg_ids, out_dir: Path, seeds: dict[int, int], flags=CLEAN_FLAGS, root: Path = PTBXL,
+                   stems: dict[int, Path] | None = None, name_prefix: str = "",
+                   batch_size: int = KIT_BATCH) -> list[Rendered]:
+    ecg_ids = list(ecg_ids)
+    stems = stems or {i: ptbxl_stem(i, root) for i in ecg_ids}
     out_dir.mkdir(parents=True, exist_ok=True)
+    results = []
+    for start in range(0, len(ecg_ids), batch_size):
+        results += _render_batch(ecg_ids[start:start + batch_size], out_dir, seeds, flags, stems, name_prefix)
+    return results
+
+
+def _render_batch(ecg_ids: list[int], out_dir: Path, seeds: dict[int, int], flags, stems: dict[int, Path],
+                  name_prefix: str) -> list[Rendered]:
     work = Path(tempfile.mkdtemp(prefix="ecgkit_"))
     try:
         jobs = []
         for ecg_id in ecg_ids:
             job_dir = work / str(ecg_id)
             (job_dir / "out").mkdir(parents=True)
-            src = root / "records500" / f"{ecg_id // 1000 * 1000:05d}" / f"{record_id(ecg_id)}_hr"
+            src = stems[ecg_id]
             for ext in (".dat", ".hea"):
-                shutil.copy(src.with_suffix(ext), job_dir / f"{record_id(ecg_id)}_hr{ext}")
-            stem = job_dir / f"{record_id(ecg_id)}_hr"
+                shutil.copy(src.with_suffix(ext), job_dir / f"{src.name}{ext}")
+            stem = job_dir / src.name
             jobs.append({"id": str(ecg_id), "dat": f"{stem}.dat", "hea": f"{stem}.hea",
                          "out_dir": str(job_dir / "out"), "seed": seeds[ecg_id], "flags": list(flags)})
         seconds = run_kit(jobs)
         results = []
         for ecg_id in ecg_ids:
-            kit_out = work / str(ecg_id) / "out" / f"{record_id(ecg_id)}_hr-0"
+            kit_out = work / str(ecg_id) / "out" / f"{stems[ecg_id].name}-0"
             kit = json.loads(kit_out.with_suffix(".json").read_text(encoding="utf-8"))
-            signal, leads, fs = load_signal(ecg_id, root)
+            signal, leads, fs = load_signal_at(stems[ecg_id])
             render, error = render_from_kit_json(kit, signal, leads, fs, seeds[ecg_id])
-            image = out_dir / f"{record_id(ecg_id)}_s{seeds[ecg_id]}.png"
+            image = out_dir / f"{name_prefix}{record_id(ecg_id)}_s{seeds[ecg_id]}.png"
             shutil.move(kit_out.with_suffix(".png"), image)
             results.append(Rendered(ecg_id, image, render, error, seconds[str(ecg_id)]))
         return results
@@ -168,9 +190,11 @@ def warp(image: Image.Image, h: np.ndarray, fill=BACKDROP) -> Image.Image:
                                           resample=Image.Resampling.BICUBIC, fillcolor=fill)
 
 
-def render_distorted(ecg_ids, out_dir: Path, seeds: dict[int, int], root: Path = PTBXL) -> list[Rendered]:
+def render_distorted(ecg_ids, out_dir: Path, seeds: dict[int, int], root: Path = PTBXL,
+                     stems: dict[int, Path] | None = None, name_prefix: str = "") -> list[Rendered]:
     out = []
-    for r in render_records(ecg_ids, out_dir, seeds, flags=CLEAN_FLAGS + EFFECT_FLAGS, root=root):
+    for r in render_records(ecg_ids, out_dir, seeds, flags=CLEAN_FLAGS + EFFECT_FLAGS, root=root, stems=stems,
+                            name_prefix=name_prefix):
         with Image.open(r.image) as im:
             h = random_homography(im.width, im.height, np.random.default_rng(r.render.seed))
             warped = warp(im, h)
