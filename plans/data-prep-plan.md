@@ -337,13 +337,20 @@ Depends on: perception-template-samples.
 
 ## 10. `ludb-pointing-test-set`
 
-- [ ] Depends on: 2, 4, 7.
-- [ ] Files: `ecgdata/ludb.py`, `ecgdata/tests/test_ludb.py`.
-- [ ] Builds LUDB signals rendered with the change 4 mapping, with pointing and box targets from the cardiologists' P/QRS/T boundaries. LUDB is test-only.
+- [x] Depends on: 2, 4, 7.
+- [x] Files: `ecgdata/ludb.py`, `ecgdata/tests/test_ludb.py`.
+- [x] Builds LUDB signals rendered with the change 4 mapping, with pointing and box targets from the cardiologists' P/QRS/T boundaries. LUDB is test-only.
 
-- [ ] Unit: a LUDB annotation fixture maps to the expected target pixels.
-- [ ] Live: validator passes. Every sample has split `test`. Overlays for 10 records.
-- [ ] Perf: skip, no perf surface.
+- [x] Unit: a LUDB annotation fixture maps to the expected target pixels.
+- [x] Live: validator passes. Every sample has split `test`. Overlays for 10 records.
+- [x] Perf: skip, no perf surface.
+
+**Change 10 notes (run 2026-11-27 on Colab).**
+
+- LUDB annotates each lead with `(`, wave, `)` triplets for `p`, `N` (QRS) and `t`. A panel is used only when the annotated span covers its whole time window, because LUDB annotates only the middle part of most records. A beat takes the P wave before its QRS and the T wave after it.
+- Each record gives up to 4 point, 4 box and 2 localize samples. Questions name the beat and panel the same way as change 7.
+- Live: 1,986 samples from 199 of the 200 records (point_fiducial 796, box_wave 793, localize_box 397). All are split `test`. Validator: 0 issues. 10 overlays in `data/samples/ludb_check/overlays/`; the two checked by eye (V3 P onset, aVR T offset) sit on the wave boundary.
+- `GroundingContext.fiducials` is now optional, because LUDB has wave boundaries instead of a PTB-XL+ fiducial table.
 
 ```
 /opsx:propose ludb-pointing-test-set

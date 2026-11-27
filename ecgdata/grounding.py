@@ -59,11 +59,11 @@ class GroundingContext:
     image: ImageRef
     render: Render
     id_prefix: str
-    fiducials: pd.DataFrame
     signal: np.ndarray
     leads: list[str]
     fs: float
     rng: random.Random = field(compare=False)
+    fiducials: pd.DataFrame = field(default_factory=pd.DataFrame, compare=False)
 
 
 @dataclass(frozen=True)
