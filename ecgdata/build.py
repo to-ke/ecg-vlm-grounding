@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from ecgdata.contract import Dataset, ImageRef, Measure, Sample, Source, Split
 from ecgdata.grounding import GroundingContext, grounding_samples
 from ecgdata.labels import consistent_beats, fiducial_path, load_fiducials
-from ecgdata.render import Rendered, load_signal, render_records
+from ecgdata.render import Rendered, load_signal, render_distorted, render_records
 from ecgdata.sources import DATA, PTBXL, PTBXL_PLUS, load_ptbxl_database
 from ecgdata.splits import MANIFEST, load_manifest
 from ecgdata.templates import RecordContext, perception_samples
@@ -81,18 +81,18 @@ def grounding_context(r: Rendered, source: Source, image: ImageRef, id_prefix: s
 
 
 def build_samples(ids: list[int], out_dir: Path, seed: int = 0, perception: bool = True,
-                  grounding: bool = True) -> tuple[Path, list[Rendered]]:
+                  grounding: bool = True, distort: bool = False) -> tuple[Path, list[Rendered]]:
     manifest = load_manifest(MANIFEST)
     measurements = load_measurements()
     db = load_ptbxl_database(PTBXL)
     qrs = agreed_qrs_counts(ids)
-    rendered = render_records(ids, out_dir / "images", {i: i for i in ids})
+    rendered = (render_distorted if distort else render_records)(ids, out_dir / "images", {i: i for i in ids})
     samples = []
     for r in rendered:
         source = ptbxl_source(f"{r.ecg_id:05d}", manifest)
         image = image_ref(r.image, out_dir)
         rng = random.Random(seed * 1_000_003 + r.ecg_id)
-        id_prefix = f"ptbxl_{source.record_id}__s{r.render.seed}"
+        id_prefix = f"ptbxl_{source.record_id}__s{r.render.seed}{'_d' if distort else ''}"
         if perception:
             samples += perception_samples(RecordContext(
                 ecg_id=r.ecg_id, source=source, image=image, render=r.render, id_prefix=id_prefix,
@@ -134,11 +134,12 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=SAMPLES / "check")
     ap.add_argument("--only", choices=("perception", "grounding"))
     ap.add_argument("--overlays", type=int, default=0, help="draw targets of this many random samples")
+    ap.add_argument("--distort", action="store_true", help="render with effects and a random homography")
     args = ap.parse_args()
     manifest = load_manifest(MANIFEST)
     ids = pick_records(manifest, load_measurements(), args.split, args.records, args.seed)
     path, rendered = build_samples(ids, args.out, args.seed, perception=args.only != "grounding",
-                                   grounding=args.only != "perception")
+                                   grounding=args.only != "perception", distort=args.distort)
     issues = validate_paths([path], manifest)
     total = sum(1 for _ in path.open(encoding="utf-8"))
     print(f"{len(rendered)} records rendered, {total} samples -> {path}")

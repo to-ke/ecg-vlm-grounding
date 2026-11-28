@@ -419,13 +419,20 @@ Depends on: ptbxl-plus-agreed-labels, grounding-template-samples, geometric-dist
 
 ## 13. `lead-crop-variants`
 
-- [ ] Depends on: 7, 8.
-- [ ] Files: `ecgdata/crops.py`, `ecgdata/tests/test_crops.py`.
-- [ ] Builds per-lead crops and higher-resolution variants of existing samples for the resolution comparison. Targets are shifted into crop pixels and `answer.text` is regenerated from them.
+- [x] Depends on: 7, 8.
+- [x] Files: `ecgdata/crops.py`, `ecgdata/tests/test_crops.py`.
+- [x] Builds per-lead crops and higher-resolution variants of existing samples for the resolution comparison. Targets are shifted into crop pixels and `answer.text` is regenerated from them.
 
-- [ ] Unit: a target maps from the full page to the crop and back unchanged.
-- [ ] Live: validator passes on 1k crop samples, and crop overlays look right.
-- [ ] Perf: skip, no perf surface.
+- [x] Unit: a target maps from the full page to the crop and back unchanged.
+- [x] Live: validator passes on 1k crop samples, and crop overlays look right.
+- [x] Perf: skip, no perf surface.
+
+**Change 13 notes (run 2026-11-27 on Colab).**
+
+- A crop is one more homography: the crop offset times the scale times the page homography. So targets, `signal_ref`, `render` and the E05 mapping all stay consistent, and `answer.text` is rebuilt from the moved targets. The crop covers the panel's time window and ±1.8 mV around its baseline, plus 10 px.
+- Two variants per source sample: `variant:crop` (native pixels) and `variant:crop_x2` (doubled with bicubic resampling). Crop variants drop `group` and `reasoning`. A source is skipped if a target would fall outside its crop.
+- `python -m ecgdata.build --distort` builds samples on distorted renders, with sample ids marked `_d`.
+- Live: 986 crop samples from 500 distorted grounding samples (100 train records), 0 validator issues. 10 overlays in `data/samples/crops_check/overlays/`; the two checked by eye (RR steps on the rhythm strip, first T wave in lead I at 2x) sit on the right waves.
 
 ```
 /opsx:propose lead-crop-variants
