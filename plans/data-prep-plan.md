@@ -390,13 +390,23 @@ Depends on: ptbxl-split-manifest, ptbxl-plus-agreed-labels.
 
 ## 12. `counterfactual-pairs`
 
-- [ ] Depends on: 3, 7, 8.
-- [ ] Files: `ecgdata/counterfactual.py`, `ecgdata/tests/test_counterfactual.py`.
-- [ ] Builds single-lead signal edits, such as PR lengthened by 60 ms in lead II or ST raised in one precordial lead. Each edit is rendered with the same seed and the same homography as its original. Control pairs edit a lead the question does not ask about.
+- [x] Depends on: 3, 7, 8.
+- [x] Files: `ecgdata/counterfactual.py`, `ecgdata/tests/test_counterfactual.py`.
+- [x] Builds single-lead signal edits, such as PR lengthened by 60 ms in lead II or ST raised in one precordial lead. Each edit is rendered with the same seed and the same homography as its original. Control pairs edit a lead the question does not ask about.
 
-- [ ] Unit: the edit changes only the target lead's samples, and the expected answer shifts by the edit size.
-- [ ] Live: pixel difference between the original and edited images is confined to the edited lead's panel bbox (more than 99% of changed pixels, proposed). Validator passes, and `pair_id` links each pair.
-- [ ] Perf: skip, no perf surface.
+- [x] Unit: the edit changes only the target lead's samples, and the expected answer shifts by the edit size.
+- [x] Live: pixel difference between the original and edited images is confined to the edited lead's panel bbox (more than 99% of changed pixels, proposed). Validator passes, and `pair_id` links each pair.
+- [x] Perf: skip, no perf surface.
+
+**Change 12 notes (run 2026-11-27 on Colab).**
+
+- Edits work on a copy of the WFDB record in which only one lead's samples change; the other leads are byte-identical. Each copy is rendered with the original's seed, so it gets the same homography and kit effects.
+- PR edit: in every beat of lead II, the P wave moves 60 ms earlier unchanged. The PR segment stretches and the preceding TP segment shrinks, so each beat's PR grows by exactly 60 ms. A lead is skipped if any beat lacks P or T fiducials or the TP segment would fall under 40 ms. ST edit: a 0.2 mV plateau from the J point to the T onset, with a 20 ms raised-cosine ramp before J and a taper to the T offset. The PR segment does not move.
+- Questions: "What is the PR interval in lead II?" (original value: median lead-II PR from ECGDeli) and "What is the ST level at the J point in lead Vn?" (original value: the agreed label). The control edits another lead with the same edit, so its answer stays the original value.
+- The kit's handwritten text depends on a job's position inside a kit process: the same words come out with different strokes. Resetting and seeding TensorFlow per job did not change this. So each edit kind renders its originals in the same batch layout as its edited and control copies.
+- Distorted renders are now JPEG at quality 90 (decided with the user on 2026-11-27; a distorted PNG is 6.7 MB, the JPEG is 1.75 MB). The spec's `image.path` line says so. The trace-hit check on 20 JPEG renders stays at 100%. The lead region margin is 8 px, one JPEG block.
+- Live: 339 samples in 113 groups from 89 of 100 test-fold records (24 PR, 89 ST), all split `test`, 0 validator issues. 100% of changed pixels fall inside the edited lead's panels for all 226 pairs (edited and control). Diff images in `data/samples/counterfactual_check/diffs/`.
+- Kit renders can now run in parallel: `ECG_KIT_WORKERS` sets the number of kit processes (default 1). Each kit process runs in its own temp folder of links to the kit, because the kit writes `HandwrittenText.png` into its working folder.
 
 ```
 /opsx:propose counterfactual-pairs

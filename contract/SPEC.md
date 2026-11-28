@@ -100,7 +100,7 @@ A field the table marks "optional" may be left out, and then it takes its defaul
 
 | Field | Type | Meaning |
 |-------|------|---------|
-| `path` | string | Path to the PNG file, relative to the `.jsonl` file. |
+| `path` | string | Path to the image file, relative to the `.jsonl` file. Clean renders are PNG. Distorted renders are JPEG at quality 90, because their noise makes PNG files about 4 times larger. Real images keep the format of the source dataset. |
 | `width_px`, `height_px` | integer | Size of the image file. |
 | `sha256` | string | Hash of the image file, 64 lowercase hex characters. |
 

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,7 +35,9 @@ MAX_ROTATION_DEG = 4.0
 MAX_CORNER_JITTER = 0.03
 PAGE_MARGIN = 0.02
 BACKDROP = (205, 200, 190)
+DISTORTED_JPEG_QUALITY = 90
 KIT_BATCH = 10
+KIT_WORKERS = int(os.environ.get("ECG_KIT_WORKERS", "1"))
 TRACE_MAX_CHANNEL = 128
 HIT_RADIUS_PX = 1.5
 FLAT_SIGNAL_MV = 1e-6
@@ -99,15 +102,23 @@ def render_from_kit_json(kit: dict, signal: np.ndarray, leads: list[str], fs: fl
     return render, max(e for _, e in fitted)
 
 
+def kit_workdir() -> Path:
+    cwd = Path(tempfile.mkdtemp(prefix="ecgkit_cwd_"))
+    for entry in KIT_DIR.iterdir():
+        (cwd / entry.name).symlink_to(entry)
+    return cwd
+
+
 def run_kit(jobs: list[dict]) -> dict[str, float]:
-    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as f:
-        f.writelines(json.dumps(j) + "\n" for j in jobs)
+    cwd = kit_workdir()
+    jobs_file = cwd / "jobs.jsonl"
+    jobs_file.write_text("".join(json.dumps(j) + "\n" for j in jobs), encoding="utf-8")
     try:
-        proc = subprocess.run([KIT_PYTHON, str(DRIVER), f.name], cwd=KIT_DIR, capture_output=True, text=True,
+        proc = subprocess.run([KIT_PYTHON, str(DRIVER), str(jobs_file)], cwd=cwd, capture_output=True, text=True,
                               env={**os.environ, "PYTHONPATH": str(KIT_DIR), "TF_CPP_MIN_LOG_LEVEL": "3",
                                    "MPLBACKEND": "Agg"})
     finally:
-        os.unlink(f.name)
+        shutil.rmtree(cwd, ignore_errors=True)
     if proc.returncode != 0:
         raise RuntimeError(f"ECG-Image-Kit failed:\n{proc.stderr[-3000:]}")
     done = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith('{"id"')]
@@ -116,14 +127,14 @@ def run_kit(jobs: list[dict]) -> dict[str, float]:
 
 def render_records(ecg_ids, out_dir: Path, seeds: dict[int, int], flags=CLEAN_FLAGS, root: Path = PTBXL,
                    stems: dict[int, Path] | None = None, name_prefix: str = "",
-                   batch_size: int = KIT_BATCH) -> list[Rendered]:
+                   batch_size: int = KIT_BATCH, workers: int = KIT_WORKERS) -> list[Rendered]:
     ecg_ids = list(ecg_ids)
     stems = stems or {i: ptbxl_stem(i, root) for i in ecg_ids}
     out_dir.mkdir(parents=True, exist_ok=True)
-    results = []
-    for start in range(0, len(ecg_ids), batch_size):
-        results += _render_batch(ecg_ids[start:start + batch_size], out_dir, seeds, flags, stems, name_prefix)
-    return results
+    batches = [ecg_ids[start:start + batch_size] for start in range(0, len(ecg_ids), batch_size)]
+    with ThreadPoolExecutor(workers) as pool:
+        done = pool.map(lambda batch: _render_batch(batch, out_dir, seeds, flags, stems, name_prefix), batches)
+        return [r for batch in done for r in batch]
 
 
 def _render_batch(ecg_ids: list[int], out_dir: Path, seeds: dict[int, int], flags, stems: dict[int, Path],
@@ -198,8 +209,8 @@ def render_distorted(ecg_ids, out_dir: Path, seeds: dict[int, int], root: Path =
         with Image.open(r.image) as im:
             h = random_homography(im.width, im.height, np.random.default_rng(r.render.seed))
             warped = warp(im, h)
-        image = r.image.with_name(r.image.stem + "_d.png")
-        warped.save(image)
+        image = r.image.with_name(r.image.stem + "_d.jpg")
+        warped.save(image, quality=DISTORTED_JPEG_QUALITY)
         r.image.unlink()
         render = r.render.model_copy(update={"homography": h.tolist()})
         out.append(Rendered(r.ecg_id, image, render, r.max_fit_error_px, r.seconds))
