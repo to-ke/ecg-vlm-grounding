@@ -1,6 +1,6 @@
 import random
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ecgdata.contract import (
     MEASURES,
@@ -194,4 +194,6 @@ PERCEPTION_TEMPLATES: tuple[Callable[[RecordContext], Iterator[Sample]], ...] = 
 
 
 def perception_samples(ctx: RecordContext) -> list[Sample]:
-    return [s for template in PERCEPTION_TEMPLATES for s in template(ctx)]
+    seed = ctx.rng.random()
+    return [s for template in PERCEPTION_TEMPLATES
+            for s in template(replace(ctx, rng=random.Random(f"{seed}:{template.__name__}")))]

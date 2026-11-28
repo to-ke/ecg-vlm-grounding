@@ -48,8 +48,14 @@ def d0_members(z: zipfile.ZipFile) -> dict[int, list[zipfile.ZipInfo]]:
     return out
 
 
+def test_fold(ecg_ids) -> list[int]:
+    manifest = load_manifest(MANIFEST)
+    return sorted(i for i in ecg_ids if manifest[record_id(i)].split is Split.test)
+
+
 def fetch(records: int, seed: int, dest: Path = ECG_IMAGE_DB) -> list[Path]:
     members = d0_members(open_zip())
+    members = {i: members[i] for i in test_fold(members)}
     chosen = sorted(random.Random(seed).sample(sorted(members), min(records, len(members))))
     written = []
     for ecg_id in chosen:
@@ -87,7 +93,8 @@ def build_real(out_dir: Path, seed: int = 0, src: Path = ECG_IMAGE_DB) -> tuple[
     manifest = load_manifest(MANIFEST)
     measurements = load_measurements()
     db = load_ptbxl_database(PTBXL)
-    images = {i: v for i, v in local_images(src).items() if i in measurements}
+    local = local_images(src)
+    images = {i: local[i] for i in test_fold(local) if i in measurements}
     qrs = agreed_qrs_counts(sorted(images))
     samples, pairs = [], []
     for ecg_id, variants in sorted(images.items()):
