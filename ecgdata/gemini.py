@@ -201,9 +201,9 @@ def with_gemini(sample: Sample, result: dict) -> list[Sample]:
     out = []
     if not result.get("rephrase_problems", ["missing"]):
         q = sample.question.model_copy(update={"text": result["rephrase"], "wording": Wording.gemini_rephrase})
-        out.append(sample.model_copy(update={"sample_id": sample.sample_id + "__gr", "question": q}))
+        out.append(sample.model_copy(update={"sample_id": sample.sample_id + "__gr", "question": q, "group": None}))
     if not result.get("reasoning_problems", ["missing"]):
-        out.append(sample.model_copy(update={"sample_id": sample.sample_id + "__rs",
+        out.append(sample.model_copy(update={"sample_id": sample.sample_id + "__rs", "group": None,
                                              "reasoning": Reasoning(text=result["reasoning"], origin="gemini")}))
     return out
 

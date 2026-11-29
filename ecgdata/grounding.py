@@ -97,9 +97,15 @@ def mv_at(ctx: GroundingContext, panel: int, t: float) -> tuple[float, float]:
     return i / ctx.fs, float(ctx.signal[i, ctx.leads.index(ctx.render.panels[panel].lead)])
 
 
-def point_target(ctx: GroundingContext, beat: Beat, feature: str) -> PointTarget:
+def on_page(image: ImageRef, x: float, y: float) -> bool:
+    return 0 <= x <= image.width_px and 0 <= y <= image.height_px
+
+
+def point_target(ctx: GroundingContext, beat: Beat, feature: str) -> PointTarget | None:
     t, mv = mv_at(ctx, beat.panel, beat.times[feature])
     x, y = signal_to_pixel(ctx.render, beat.panel, t, mv)
+    if not on_page(ctx.image, x, y):
+        return None
     return PointTarget(kind="point", panel=beat.panel, lead=ctx.render.panels[beat.panel].lead, beat=beat.number,
                        feature=feature, xy_px=[x, y], signal_ref=PointRef(t_s=t, mv=mv))
 
@@ -114,6 +120,8 @@ def box_target(ctx: GroundingContext, beat: Beat, wave: str) -> BoxTarget | None
     ref = BoxRef(t_start_s=i0 / ctx.fs, t_end_s=i1 / ctx.fs, mv_min=float(span.min()), mv_max=float(span.max()))
     box = signal_box_to_pixel_box(ctx.render, beat.panel, ref)
     if box[2] - box[0] < MIN_BOX_PX or box[3] - box[1] < MIN_BOX_PX:
+        return None
+    if not (on_page(ctx.image, box[0], box[1]) and on_page(ctx.image, box[2], box[3])):
         return None
     return BoxTarget(kind="box", panel=beat.panel, lead=ctx.render.panels[beat.panel].lead, beat=beat.number,
                      feature=onset.split("_")[0], box_px=box, signal_ref=ref)
@@ -140,6 +148,8 @@ def point_fiducial(ctx: GroundingContext, n: int = 2) -> Iterator[Sample]:
     for beat in ctx.rng.sample(beats, min(n, len(beats))):
         feature = ctx.rng.choice(sorted(FEATURE_NAMES))
         target = point_target(ctx, beat, feature)
+        if target is None:
+            continue
         label = f"{FEATURE_NAMES[feature]} of beat {beat.number}"
         yield make_sample(
             ctx, f"point_{feature}_v1", Task.point_fiducial,
@@ -201,6 +211,8 @@ def interval_steps(ctx: GroundingContext, measure: Measure) -> tuple[list, list[
             return None
         a = b = ctx.rng.choice(beats)
     targets = [point_target(ctx, a, first), point_target(ctx, b, second)]
+    if None in targets:
+        return None
     dt = targets[1].signal_ref.t_s - targets[0].signal_ref.t_s
     if dt <= 0:
         return None
@@ -235,6 +247,8 @@ def consistency_pair(ctx: GroundingContext) -> Iterator[Sample]:
         if ctx.render.panels[beat.panel].t_end_s - ctx.render.panels[beat.panel].t_start_s >= RHYTHM_STRIP_S:
             continue
         base, peak = point_target(ctx, beat, "qrs_onset"), point_target(ctx, beat, "r_peak")
+        if base is None or peak is None:
+            continue
         amp = round(peak.signal_ref.mv - base.signal_ref.mv, 2)
         if amp >= MIN_R_AMP_MV:
             candidates.append((beat, base, peak, amp))

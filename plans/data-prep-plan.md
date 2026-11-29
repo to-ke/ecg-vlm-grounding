@@ -446,12 +446,23 @@ Depends on: grounding-template-samples, geometric-distortions-with-labels.
 
 ## 14. `training-pools-freeze`
 
-- [ ] Depends on: 5–13.
-- [ ] Files: `ecgdata/build.py`, `contract/DATASET_CARD.md`.
-- [ ] Builds the full train, val, and test pools: a perception pool, a diagnosis pool, and the test sets, each with counts per task and split, a sha256 per file, and the generator commit. The partner composes the three training arms from the pools at a fixed budget (decided).
+- [x] Depends on: 5–13.
+- [x] Files: `ecgdata/pools.py`, `ecgdata/tests/test_pools.py`, `contract/DATASET_CARD.md`.
+- [x] Builds the full train, val, and test pools: a perception pool, a diagnosis pool, and the test sets, each with counts per task and split, a sha256 per file, and the generator commit. The partner composes the three training arms from the pools at a fixed budget (decided).
 
-- [ ] Live: validator passes on everything. The split manifest leakage check is re-run on the final pools. The dataset card lists counts, retention, exclusions, Gemini spend, and hashes.
-- [ ] Perf: total build time and Gemini spend against budget.
+- [x] Live: validator passes on everything. The split manifest leakage check is re-run on the final pools. The dataset card lists counts, retention, exclusions, Gemini spend, and hashes.
+- [x] Perf: total build time and Gemini spend against budget.
+
+**Change 14 notes (run 2026-11-28 to 2026-11-29).**
+
+- Build: `python -m ecgdata.pools build --dest <Drive folder>` renders 79 shards of 400 records on Colab (8 kit workers) and archives each finished shard to Drive, so a lost session costs at most one shard. `restore` unpacks the archives and `build --skip FILE` builds only the shards missing from Drive. Two sessions ended mid-build (one ended by Colab with no logged reason, one idle after its build finished); 12 shards were rebuilt. Render time 18.05 h in all.
+- Pools: train 543,550 perception, 24,368 diagnosis, 38,989 Gemini; val 70,982, 3,183, 3,898; test 71,356 and 3,198. Test sets: LUDB 1,985, counterfactual 339, real 14,700, crops 980. Validator: 0 issues on every file with `--manifest`. Patients in more than one split: 0. All 14,700 real-image pairs name a sample in the test pool.
+- The first check found 18 E03 issues in 15 samples: points or boxes below the page on records with very deep waves (−2.4 to −6.8 mV) in the bottom row. The generator now skips targets off the page, and `merge` drops the 15 rendered samples instead of re-rendering 79 shards.
+- LUDB counted a beat when its QRS was inside the panel, PTB-XL only when all its fiducials were. The user's image review found an edge beat that the two rules treat differently. LUDB now uses the PTB-XL rule, the SPEC defines a complete beat, and the LUDB set was rebuilt (1,986 to 1,985 samples).
+- Gemini: 20,000 train and 2,000 val samples, $32.15 (total $34.93 with change 9, under the $75 cap). Every rephrasing passed. 94.9% of reasoning texts passed in both splits. Seven variants of consistency-pair members kept a group with one member (E09). Variants now carry no group.
+- Comparison yes/no is not balanced in the pools, which departs from the change 5 note. Balancing there would cut ST comparison to 1,380 samples, and the partner composes arms at a fixed budget anyway (decision 3). The card gives the yes shares (PR 57%, QTc 18%, QRS 10%, ST 3%) and asks for balanced sampling per template and balanced accuracy.
+- Image review by the user: all four folders in `data/review/` passed (distorted overlays, LUDB overlays, counterfactual diffs, crop overlays).
+- Delivered on Drive in `ecg-vlm-grounding/`: `pools_shards/` (79 archives) and `pools/` (merged files, `stats.json`, `test_sets.tar`).
 
 ```
 /opsx:propose training-pools-freeze

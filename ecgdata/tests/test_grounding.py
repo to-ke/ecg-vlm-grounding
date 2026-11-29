@@ -1,4 +1,5 @@
 import random
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -58,6 +59,18 @@ def test_point_target_is_the_mapping_of_the_fiducial(ctx):
     i = int(round(beat.times["r_peak"] * FS))
     assert target.xy_px == pytest.approx(signal_to_pixel(ctx.render, 0, i / FS, ctx.signal[i, 0]))
     assert target.signal_ref.mv == pytest.approx(1.0, abs=0.01)
+
+
+def test_waves_drawn_off_the_page_get_no_targets(ctx, tmp_path):
+    off = replace(ctx, signal=ctx.signal * -4)
+    assert point_target(off, complete_beats(off, len(ctx.render.panels) - 1)[0], "r_peak") is None
+    assert point_target(off, complete_beats(off, 0)[0], "r_peak") is not None
+    samples = list({s.sample_id: s for seed in range(20)
+                    for s in grounding_samples(replace(off, rng=random.Random(seed)))}.values())
+    assert samples
+    path = tmp_path / "samples.jsonl"
+    write_samples(samples, path)
+    assert validate_paths([path]) == []
 
 
 def test_step_box_count_matches_the_interval_within_half_a_box(ctx):

@@ -62,6 +62,15 @@ def test_beats_take_the_p_before_and_the_t_after_their_qrs(ctx):
     assert beats[0].times["p_onset"] == pytest.approx(5.0) and beats[0].times["t_offset"] == pytest.approx(5.55)
 
 
+def test_a_beat_with_any_wave_outside_the_panel_is_not_counted(ctx):
+    panel = next(i for i, p in enumerate(ctx.render.panels) if p.lead == "V1")
+    early = waves()
+    early[["onset", "peak", "offset"]] -= 0.1
+    beats = panel_beats(early, ctx.render, panel)
+    assert [b.number for b in beats] == [1, 2]
+    assert beats[0].times["qrs_peak"] == pytest.approx(5.9)
+
+
 def test_annotation_maps_to_the_expected_pixels(ctx):
     panel = next(i for i, p in enumerate(ctx.render.panels) if p.lead == "V1")
     beat = panel_beats(waves(), ctx.render, panel)[1]

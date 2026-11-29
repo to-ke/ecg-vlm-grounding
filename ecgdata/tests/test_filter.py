@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from ecgdata.contract import Sample
-from ecgdata.gemini import cache_key, generate, reasoning_problems, rephrase_problems
+from ecgdata.gemini import cache_key, generate, reasoning_problems, rephrase_problems, with_gemini
 
 VALID = Path(__file__).resolve().parents[2] / "contract" / "examples" / "valid" / "samples.jsonl"
 SAMPLES = {s.sample_id: s for s in (Sample.model_validate_json(l) for l in VALID.read_text(encoding="utf-8").splitlines())}
@@ -88,6 +88,13 @@ def test_thousands_separators_do_not_hide_an_invented_number():
 def test_reasoning_may_name_a_lead_to_read_when_the_question_names_none():
     rate = SAMPLES["ptbxl_00005__r0__rate_original"]
     assert reasoning_problems(rate, "In lead II, 60,000 ms over an RR interval of 800 ms gives 75 bpm.", [(800.0, "ms")]) == []
+
+
+def test_gemini_variants_of_a_group_member_stand_alone():
+    member = SAMPLES["ptbxl_00004__r0__amp_plain"]
+    result = {"rephrase": member.question.text, "rephrase_problems": [], "reasoning": "x", "reasoning_problems": []}
+    variants = with_gemini(member, result)
+    assert len(variants) == 2 and all(v.group is None for v in variants)
 
 
 def test_small_box_counts_must_match_a_true_measurement():

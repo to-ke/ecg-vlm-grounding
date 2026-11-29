@@ -7,6 +7,7 @@ It holds:
 - `SPEC.md`: the on-disk format of one sample, with `contract_version`. Start here.
 - `schema.json`: the machine-readable form of the spec.
 - `PILOT.md` and `pilot/`: the frozen pilot question set for zero-shot runs, with its hashes.
+- `DATASET_CARD.md`: the frozen train, val, and test pools and the four test sets: where to get them, counts, hashes, and how they were built.
 - `examples/valid/` and `examples/broken/`: hand-written samples. Every valid example passes the validator, and every broken one fails it.
 
 The validator lives in `ecgdata/validate.py`. Run it with:

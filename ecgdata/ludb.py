@@ -57,13 +57,13 @@ def panel_is_annotated(waves: pd.DataFrame, render: Render, panel: int) -> bool:
 
 def panel_beats(waves: pd.DataFrame, render: Render, panel: int) -> list[Beat]:
     p = render.panels[panel]
-    w = waves[(waves["lead"] == p.lead) & (waves["onset"] >= p.t_start_s) & (waves["offset"] < p.t_end_s)]
+    w = waves[waves["lead"] == p.lead]
     qrs = w[w["wave"] == "qrs"].sort_values("onset").to_dict("records")
     beats = []
     for i, q in enumerate(qrs):
         times = {"qrs_onset": q["onset"], "qrs_peak": q["peak"], "qrs_offset": q["offset"]}
-        before = qrs[i - 1]["offset"] if i else p.t_start_s
-        after = qrs[i + 1]["onset"] if i + 1 < len(qrs) else p.t_end_s
+        before = qrs[i - 1]["offset"] if i else float("-inf")
+        after = qrs[i + 1]["onset"] if i + 1 < len(qrs) else float("inf")
         pw = w[(w["wave"] == "p") & (w["onset"] >= before) & (w["offset"] <= q["onset"])]
         tw = w[(w["wave"] == "t") & (w["onset"] >= q["offset"]) & (w["offset"] <= after)]
         if len(pw):
@@ -72,7 +72,8 @@ def panel_beats(waves: pd.DataFrame, render: Render, panel: int) -> list[Beat]:
         if len(tw):
             r = tw.sort_values("onset").iloc[0]
             times |= {"t_onset": r["onset"], "t_peak": r["peak"], "t_offset": r["offset"]}
-        beats.append(Beat(panel, i + 1, times))
+        if all(p.t_start_s <= t < p.t_end_s for t in times.values()):
+            beats.append(Beat(panel, len(beats) + 1, times))
     return beats
 
 
@@ -90,6 +91,8 @@ def ludb_samples(ctx: GroundingContext, waves: pd.DataFrame, n_points: int = 4, 
     points = [(b, f) for b in beats for f in POINT_FEATURES if f in b.times]
     for beat, feature in ctx.rng.sample(points, min(n_points, len(points))):
         target = point_target(ctx, beat, feature)
+        if target is None:
+            continue
         yield make_sample(
             ctx, f"point_{feature}_v1", Task.point_fiducial,
             f"Mark the {FEATURE_NAMES[feature]} of beat {beat.number} in {panel_phrase(ctx.render, beat.panel)}.",

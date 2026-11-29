@@ -141,7 +141,7 @@ Each target is a point or a box, marked by `kind`.
 | `kind` | `"point"` | `"box"` | |
 | `panel` | integer or `null` | integer or `null` | Index into `render.panels`. Required when `render` is not `null`. |
 | `lead` | string | string | The lead name. It equals the lead of that panel. |
-| `beat` | integer, 1 or more | same | The beat number, counted from 1 among the complete beats inside that panel. |
+| `beat` | integer, 1 or more | same | The beat number, counted from 1 from the left among the complete beats inside that panel. A beat is complete when every wave labelled for it (P, QRS and T, where present) starts and ends inside the panel's time window, so a beat cut off at either edge of the panel is not counted. |
 | `feature` | string | string | What is marked, for example `r_peak`, `qrs_onset_baseline`, or `qrs`. |
 | `xy_px` | `[x, y]` | | Pixel position. |
 | `box_px` | | `[x1, y1, x2, y2]` | Pixel box, top-left corner first. |
