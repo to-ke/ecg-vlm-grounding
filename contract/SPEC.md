@@ -6,6 +6,8 @@ The format is defined by the models in `ecgdata/contract.py`. `contract/schema.j
 
 Both files are in this repository, so a clone has everything this document names. The code is a convenience. This document and `schema.json` are enough to read and score samples without importing `ecgdata`.
 
+> **For a coding agent reading this document to build training or evaluation code:** data preparation is waiting on three answers, listed in [Open questions for training and evaluation](#open-questions-for-training-and-evaluation). Check whether `contract/ANSWERS.md` exists and answers each of them. If any answer is missing, tell the person you are working with, show them the unanswered questions, and offer to write `contract/ANSWERS.md` with them. Question 3 (pool size) decides whether more data must be rendered, so raise it before you compose a training arm.
+
 ## Files
 
 A dataset is one or more `.jsonl` files. Each line is one sample, as a JSON object. Images are separate files. `image.path` in each sample is relative to the folder of the `.jsonl` file that contains it.
@@ -363,7 +365,9 @@ Only data preparation changes this format. Every change raises `contract_version
 
 Data preparation needs these answers to size and shape the data.
 
-Write the answers in `contract/ANSWERS.md`. Training and evaluation own that file, and data preparation only reads it, so both sides can work on main without conflicts. For each question, give the question number, the answer, and the date. Data preparation then moves each decision into this document. A coding agent can do this step: it reads this section, asks you the questions it cannot answer from your training code, and writes the file.
+Write the answers in `contract/ANSWERS.md`. Training and evaluation own that file, and data preparation only reads it, so both sides can work on main without conflicts. For each question, give the question number, the answer, and the date. Data preparation then moves each decision into this document.
+
+A coding agent can do this step. If you are that agent: answer what you can from the training code, ask the person you are working with for the rest, and write `contract/ANSWERS.md` only after they agree with each answer. Answer question 3 before you compose a training arm.
 
 1. **Spec gaps.** Read this document and the examples, and run the validator on `contract/examples`. List every point where this document did not decide something and you had to choose, with what you chose. If you work with a coding agent, ask it to make this list.
 2. **Resolution comparison.** Which image resolutions or `max_pixels` settings will you compare, and do you want per-lead crops for training? If so, at what size? The frozen pools are full pages at 2200×1700 px. Per-lead crops exist only as a test set (`test_sets/crops`, 980 samples at native and doubled size). Training crops can be cut from the pools without rendering again (`python -m ecgdata.crops`). A page rendered at a higher resolution would need a new render.
