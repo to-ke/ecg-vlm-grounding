@@ -1,6 +1,6 @@
 # Dataset card: frozen pools
 
-The frozen train, val, and test pools, and the four test sets. Every file follows `contract/SPEC.md` (contract version 2) and passes the validator with the split manifest. The training arms are composed from these pools at a fixed budget. The pools are not the arms.
+The frozen train, val, and test pools, and the four test sets. Every file follows `contract/SPEC.md` (contract version 2) and passes the validator with the split manifest. The training arms are composed from these pools at a fixed budget. The pools are not the arms. Read "Composing arms from the frozen pools" in the SPEC before you compose one.
 
 | | |
 |-|-|

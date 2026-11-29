@@ -313,13 +313,27 @@ The proposal already fixes some training choices, and the contract follows it:
 
 Training decides the rest, such as loss masking, the pixel budgets to compare, and the ratios inside each arm.
 
+### Composing arms from the frozen pools
+
+The data is frozen as pools, not as arms. [`DATASET_CARD.md`](DATASET_CARD.md) says where to get the pools, how to unpack them, and the hash of every file. Before you compose an arm:
+
+- **Check the hashes** in the card, so every run uses the same files.
+- **Unpack the images to local disk**, for example `/content` on Colab, not to Drive. Reading 100,000 images from Drive is slow.
+- **Pick files by task.** Each split has `perception.jsonl` (every task except `diagnosis`) and `diagnosis.jsonl`. Train and val also have `gemini.jsonl` for the Gemini ablation.
+- **Know how many unique samples each task has.** Train holds 24,368 diagnosis samples, one per rendered page. Count, rate, and localize have about 24,000 each; layout, point, box, and steps about 48,000; amplitude 73,000; comparison 91,000; interval 114,000. An arm that needs more of a task than this repeats samples. Decide whether that is acceptable, or lower the budget. In particular, a 50,000-sample diagnosis-only arm would show each sample about twice.
+- **Balance comparison answers.** The pools keep the natural rates, so "no" dominates: "yes" is 57% for PR, 18% for QTc, 10% for QRS, and 3% for ST. Sample "yes" and "no" equally within each comparison template (`question.template_id`). Train holds only 690 ST "yes" answers, so a balanced arm has at most 1,380 ST comparison samples.
+- **Clean and distorted pages of a record share labels.** 8,000 train records have both a clean page and a distorted page (sample IDs with `_d`). Both are in train, so this is not leakage, but it does count twice toward an arm's budget. Filter on `_d` in `sample_id` (distorted pages are also the `.jpg` images) to train on clean pages only, or to weight the two kinds.
+- **Use Gemini variants instead of their originals, not as well.** Each sample in `gemini.jsonl` is a variant of a sample in the pools: same image, same answer. A `__gr` sample has a rephrased question, and an `__rs` sample adds `reasoning`. For the "rephrased" setting, put the `__gr` sample in place of its original, so the arm keeps its budget. A variant has the original's `sample_id` plus that suffix. Variants carry no `group`.
+- **Keep test for the end.** The test pool and the four test sets in `test_sets/` are for final evaluation only. Training never contains a record, or a patient, that is in ECGBench or the ECG-Image-Database. The test pool does contain them, because they are in the test fold.
+
 ## Scoring
 
 Score against `answer.value` and `targets`, not against `answer.text`. The metrics below come from the proposal. Training and evaluation own the final scoring code. Change the rules in this section only together with data preparation, so that every scorer agrees.
 
 | Task | Metric from the proposal |
 |------|--------------------------|
-| `layout`, `comparison` | Exact match |
+| `layout` | Exact match |
+| `comparison` | Exact match, reported as balanced accuracy: the mean of the accuracy on "yes" answers and the accuracy on "no" answers, per template |
 | `count` | Exact match, and within ±1 |
 | `rate` | Absolute error in bpm |
 | `interval` | Within ±20 ms, and on the correct side of each clinical cutoff |
@@ -353,4 +367,4 @@ Write the answers in `contract/ANSWERS.md`. Training and evaluation own that fil
 
 1. **Spec gaps.** Read this document and the examples, and run the validator on `contract/examples`. List every point where this document did not decide something and you had to choose, with what you chose. If you work with a coding agent, ask it to make this list.
 2. **Resolution comparison.** Which image resolutions or `max_pixels` settings will you compare, and do you want per-lead crops? If so, at what size? Full pages are 2200×1700 px. Until we hear otherwise, data preparation makes per-lead crops and one higher-resolution page.
-3. **Pool size.** Within one training arm, what is the largest number of samples of a single task you would use? Until we hear otherwise, the pools are sized so that any one task can fill a 50k-sample arm on its own.
+3. **Pool size.** The frozen pools hold the unique samples per task listed in [Composing arms from the frozen pools](#composing-arms-from-the-frozen-pools). Is that enough for your arm budget? If an arm needs more unique samples of a task than the pool has (most likely diagnosis, at 24,368), tell us. Every train record is already rendered, so more samples would be new pages of the same records, drawn with a new seed: a second clean page of every train record adds 16,368 diagnosis samples in about 4 hours on Colab.
