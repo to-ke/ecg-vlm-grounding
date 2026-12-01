@@ -70,7 +70,7 @@ Samples per task:
 | measure_steps | 48,659 | 6,357 | 6,382 |
 | diagnosis | 24,368 | 3,183 | 3,198 |
 
-### Comparison answers are not balanced
+### Comparison answers
 
 The pools keep each comparison question at its natural rate, so "no" is the common answer for most measures:
 
@@ -81,7 +81,7 @@ The pools keep each comparison question at its natural rate, so "no" is the comm
 | `comparison_qrs_v1` | 2,326 | 21,749 | 10%, 9%, 9% |
 | `comparison_st_v1` | 690 | 23,637 | 3%, 4%, 3% |
 
-When you compose an arm, sample yes and no equally for each template. Train holds 690 ST "yes" answers, so a balanced arm has at most 1,380 ST comparison samples. Score comparison with balanced accuracy, or with accuracy per answer, because always answering "no" scores 97% on ST.
+Balancing these rates does not make the task a test of image reading. See Known issues.
 
 ## Test sets
 
@@ -108,6 +108,64 @@ The images were rendered once. Three fixes found during the checks changed only 
 - **Targets off the page.** 15 rendered samples had a point or box below the bottom edge of the page. These were records with very deep waves (−2.4 to −6.8 mV) in the bottom row. `merge` drops them, and the generator now skips such targets.
 - **Beat numbering on LUDB.** LUDB counted a beat when its QRS was inside the panel. It now uses the PTB-XL rule from the SPEC: every labelled wave of the beat must be inside the panel. The LUDB set was rebuilt.
 - **Gemini groups.** Gemini variants of consistency-pair samples kept their group, which left groups with one member. Variants now carry no group.
+
+## Known issues
+
+These were found on 2026-11-30 and 2026-12-01, after the pools were frozen and the first models were trained. The files are unchanged, so results stay comparable.
+
+### Beat numbers can differ from a count of visible beats
+
+Beats are numbered among complete beats (see `beat` in the SPEC). A beat whose P or T wave is cut off at the edge of a panel is skipped, even when its whole QRS is visible. A reader who counts QRS complexes from the left then gets a different number.
+
+| Data | Short panels with a visible whole QRS before the labelled beat 1 |
+|-|-|
+| PTB-XL, 204 test-fold records | 393 of 2,414 (16.3%) |
+| LUDB, annotated panels | 172 of 1,185 (14.5%) |
+
+This affects `point_fiducial`, `box_wave`, `localize_box`, `measure_steps` and the consistency pairs. For `localize_box` ("Where is the first QRS complex") the label can be wrong outright. Report spatial scores with and without the affected samples. Training kept this numbering, so a trained model can learn the rule and an untrained model cannot.
+
+[`beat_numbering.csv`](beat_numbering.csv) marks every point and box question in the frozen 180 and 900 cohorts, LUDB and crops. `cohort` and `sample_id` identify a question. `status` is:
+
+- `agree`: the labelled beat or wave is the same one a reader counts.
+- `differ`: an earlier whole visible QRS (or, for `localize_box`, an earlier whole wave of that kind) gives a different answer.
+- `ambiguous`: it depends on whether a reader counts a beat or wave that is partly cut off.
+- `unresolved`: the target could not be matched to a labelled beat within 6 ms. Leave it out.
+
+| Cohort | agree | ambiguous | differ | unresolved |
+|-|-|-|-|-|
+| `test_900` (300 spatial questions) | 227 | 26 | 36 | 11 |
+| `val_180` (60) | 47 | 5 | 7 | 1 |
+| `ludb` (1,985) | 1,537 | 250 | 198 | 0 |
+| `crops` (714) | 550 | 50 | 84 | 30 |
+
+Score on `agree`, and report the full set beside it. The statuses come from the PTB-XL+ fiducials and the LUDB annotations, so a beat that neither source lists is not seen.
+
+### Boxes that collapse when rounded
+
+16 box answers have zero width or height after rounding to the 0 to 1000 grid (12 in train perception, 1 in val, 3 in LUDB). The validator does not check this. A scorer that rejects such boxes leaves them out.
+
+LUDB first numbered beats by whole visible QRS complexes. It was changed to the PTB-XL rule on 2026-11-29, which made this issue worse for LUDB. The current LUDB overlays have not been reviewed by a person.
+
+### `comparison` and `layout` can be answered without the image
+
+`comparison` asks about the cutoff nearest to the true value, so the cutoff predicts the answer: "PR at least 120 ms" is "yes" 96% of the time, and "PR at least 200 ms" is "no" 82% of the time. `layout` has 13 different questions, and each always has the same answer, because every page uses the same layout.
+
+### Image-free baselines
+
+A model that reads the image has to beat these. They answer from the question text alone, with the most common answer or the median in 20,000 train samples, and are scored on 2,000 val samples. Diagnosis always answers "NORM, SR" on all 2,198 test-fold records.
+
+| Task | Image-free score |
+|-|-|
+| `box_wave` | mean IoU 0.049 (n = 195) |
+| `localize_box` | mean IoU 0.041 (n = 84) |
+| `point_fiducial` | mean timing error 434 ms, median 344 ms (n = 153) |
+| `interval` | 50.5% within 20 ms (n = 406) |
+| `amplitude` | 37.5% within 0.05 mV (n = 291) |
+| `rate` | mean absolute error 11.5 bpm (n = 91) |
+| `count` | 15.9% exact (n = 82) |
+| `comparison` | 93.2% accuracy, 82.8% balanced accuracy (n = 264) |
+| `layout` | always the same answer per question in train |
+| `diagnosis` | micro-F1 0.503 |
 
 ## Rebuild
 

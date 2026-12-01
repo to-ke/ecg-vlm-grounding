@@ -143,7 +143,7 @@ Each target is a point or a box, marked by `kind`.
 | `kind` | `"point"` | `"box"` | |
 | `panel` | integer or `null` | integer or `null` | Index into `render.panels`. Required when `render` is not `null`. |
 | `lead` | string | string | The lead name. It equals the lead of that panel. |
-| `beat` | integer, 1 or more | same | The beat number, counted from 1 from the left among the complete beats inside that panel. A beat is complete when every wave labelled for it (P, QRS and T, where present) starts and ends inside the panel's time window, so a beat cut off at either edge of the panel is not counted. |
+| `beat` | integer, 1 or more | same | The beat number, counted from 1 from the left among the complete beats inside that panel. A PTB-XL beat is complete when all 12 of its fiducials exist and lie inside the panel's time window. A LUDB beat is complete when every wave the cardiologists labelled for it does. A beat cut off at either edge is not counted, even when its whole QRS is visible, so the number can differ from a count of visible QRS complexes (see [Known issues](DATASET_CARD.md#known-issues)). |
 | `feature` | string | string | What is marked, for example `r_peak`, `qrs_onset_baseline`, or `qrs`. |
 | `xy_px` | `[x, y]` | | Pixel position. |
 | `box_px` | | `[x1, y1, x2, y2]` | Pixel box, top-left corner first. |
@@ -323,7 +323,8 @@ The data is frozen as pools, not as arms. [`DATASET_CARD.md`](DATASET_CARD.md) s
 - **Unpack the images to local disk**, for example `/content` on Colab, not to Drive. Reading 100,000 images from Drive is slow.
 - **Pick files by task.** Each split has `perception.jsonl` (every task except `diagnosis`) and `diagnosis.jsonl`. Train and val also have `gemini.jsonl` for the Gemini ablation.
 - **Know how many unique samples each task has.** Train holds 24,368 diagnosis samples, one per rendered page. Count, rate, and localize have about 24,000 each; layout, point, box, and steps about 48,000; amplitude 73,000; comparison 91,000; interval 114,000. An arm that needs more of a task than this repeats samples. Decide whether that is acceptable, or lower the budget. In particular, a 50,000-sample diagnosis-only arm would show each sample about twice.
-- **Balance comparison answers.** The pools keep the natural rates, so "no" dominates: "yes" is 57% for PR, 18% for QTc, 10% for QRS, and 3% for ST. Sample "yes" and "no" equally within each comparison template (`question.template_id`). Train holds only 690 ST "yes" answers, so a balanced arm has at most 1,380 ST comparison samples.
+- **Do not use `layout` or `comparison` as evidence that a model reads the image.** Both can be answered from the question alone. See [Known issues](DATASET_CARD.md#known-issues) in the card. Balancing "yes" and "no" does not fix `comparison`, because the cutoff in the question gives the answer away.
+- **Read the beat numbering issue** in [Known issues](DATASET_CARD.md#known-issues) before you report `point_fiducial`, `box_wave` or `localize_box`.
 - **Clean and distorted pages of a record share labels.** 8,000 train records have both a clean page and a distorted page (sample IDs with `_d`). Both are in train, so this is not leakage, but it does count twice toward an arm's budget. Filter on `_d` in `sample_id` (distorted pages are also the `.jpg` images) to train on clean pages only, or to weight the two kinds.
 - **Use Gemini variants instead of their originals, not as well.** Each sample in `gemini.jsonl` is a variant of a sample in the pools: same image, same answer. A `__gr` sample has a rephrased question, and an `__rs` sample adds `reasoning`. For the "rephrased" setting, put the `__gr` sample in place of its original, so the arm keeps its budget. A variant has the original's `sample_id` plus that suffix. Variants carry no `group`.
 - **Keep test for the end.** The test pool and the four test sets in `test_sets/` are for final evaluation only. Training never contains a record, or a patient, that is in ECGBench or the ECG-Image-Database. The test pool does contain them, because they are in the test fold.
@@ -335,7 +336,7 @@ Score against `answer.value` and `targets`, not against `answer.text`. The metri
 | Task | Metric from the proposal |
 |------|--------------------------|
 | `layout` | Exact match |
-| `comparison` | Exact match, reported as balanced accuracy: the mean of the accuracy on "yes" answers and the accuracy on "no" answers, per template |
+| `comparison` | Exact match. Report it next to the question-only baseline, and leave it out of averages (see [Known issues](DATASET_CARD.md#known-issues)) |
 | `count` | Exact match, and within ±1 |
 | `rate` | Absolute error in bpm |
 | `interval` | Within ±20 ms, and on the correct side of each clinical cutoff |
