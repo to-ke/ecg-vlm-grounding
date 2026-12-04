@@ -18,5 +18,3 @@ python -m ecgdata.validate <path>
 ```
 
 Any change to the format bumps `contract_version`, and its commit message starts with `contract:`.
-
-See change 1 (`ecg-data-contract`) in `plans/data-prep-plan.md`.
