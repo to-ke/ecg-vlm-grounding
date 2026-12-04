@@ -23,13 +23,13 @@ sha256sum images/*.png | sort -k2 | sha256sum
 Validate it like any dataset:
 
 ```sh
-python -m ecgdata.validate contract/pilot
+python -m pipeline.validate contract/pilot
 ```
 
 The samples follow `contract/SPEC.md`. Score them as its Scoring section says. Because the set was frozen, a change to the generator does not change it. A new pilot set gets new hashes and a new date here.
 
 ## How it was built
 
-`python -m ecgdata.pilot` picks 50 records with a fixed seed from the non-excluded test records, renders them, generates the change 5 templates, and draws 25 questions per task with the same seed. The non-excluded test records are few, 83 of 2,198, because ECGBench uses most of fold 10.
+`python -m pipeline.pilot` picks 50 records with a fixed seed from the non-excluded test records, renders them, generates the change 5 templates, and draws 25 questions per task with the same seed. The non-excluded test records are few, 83 of 2,198, because ECGBench uses most of fold 10.
 
 Within the set, "yes" answers to comparison questions follow how often each finding occurs, so they are not balanced: 20 of the 25 are "no". Report comparison accuracy next to that 80% baseline.

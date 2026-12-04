@@ -13,8 +13,8 @@ Main findings:
 
 | Path | Contents |
 |-|-|
-| [`ecgdata/`](ecgdata/) | Data pipeline: agreed measurement labels, patient-level splits, rendering with ECG-Image-Kit, pixel-exact targets, question generation, test sets and the validator |
-| [`ecgtrain/`](ecgtrain/) | LoRA training, evaluation, baselines and statistical analysis |
+| [`pipeline/`](pipeline/) | Data pipeline: agreed measurement labels, patient-level splits, rendering with ECG-Image-Kit, pixel-exact targets, question generation, test sets and the validator |
+| [`train/`](train/) | LoRA training, evaluation, baselines and statistical analysis |
 | [`contract/`](contract/) | The sample format (`SPEC.md`, `schema.json`), example samples, the dataset card, and a frozen pilot set |
 
 ## Setup
@@ -22,16 +22,16 @@ Main findings:
 Python 3.12. Install the data and training dependencies from the repository root:
 
 ```bash
-python -m pip install -r ecgdata/requirements.txt -r ecgtrain/requirements.txt
+python -m pip install -r pipeline/requirements.txt -r train/requirements.txt
 ```
 
-Training and model inference need Linux and a BF16-capable CUDA GPU; see [`ecgtrain/README.md`](ecgtrain/README.md) for versions. Rendering calls ECG-Image-Kit in its own Python 3.10 environment; see [`ecgdata/README.md`](ecgdata/README.md).
+Training and model inference need Linux and a BF16-capable CUDA GPU; see [`train/README.md`](train/README.md) for versions. Rendering calls ECG-Image-Kit in its own Python 3.10 environment; see [`pipeline/README.md`](pipeline/README.md).
 
 Run the tests:
 
 ```bash
-python -m pytest ecgdata/tests
-python -m unittest discover -s ecgtrain/tests -q
+python -m pytest pipeline/tests
+python -m unittest discover -s train/tests -q
 ```
 
 ## Data
@@ -47,12 +47,12 @@ The pipeline then builds the split manifest, agreed labels, rendered pages and q
 Every generated file can be checked against the format:
 
 ```bash
-python -m ecgdata.validate <path> --manifest data/manifests/split_manifest.csv
+python -m pipeline.validate <path> --manifest data/manifests/split_manifest.csv
 ```
 
 ## Experiments
 
-[`ecgtrain/README.md`](ecgtrain/README.md) gives the commands for each training arm (grounding, equal-budget and equal-exposure perception controls, diagnosis transfer), the baselines (pretrained Qwen, Gemini, question-only prior, ResNet-50) and the evaluations (held-out PTB-XL, waveform edits, LUDB, crops, real scans and photos).
+[`train/README.md`](train/README.md) gives the commands for each training arm (grounding, equal-budget and equal-exposure perception controls, diagnosis transfer), the baselines (pretrained Qwen, Gemini, question-only prior, ResNet-50) and the evaluations (held-out PTB-XL, waveform edits, LUDB, crops, real scans and photos).
 
 ## Authors
 

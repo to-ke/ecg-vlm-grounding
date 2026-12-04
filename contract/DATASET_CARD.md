@@ -6,8 +6,8 @@ The frozen train, val, and test pools, and the four test sets. Every file follow
 |-|-|
 | Contract version | 2 |
 | Built | 2026-11-28 to 2026-11-29, on CPU (8 ECG-Image-Kit workers) |
-| Generator | branch `data-prep/changes-2-14`. Rendered at `66c5a5f` plus `ecgdata/pools.py`. Samples were finalized by the commit that adds this card (see "Changes after rendering") |
-| Seed | 0 (`python -m ecgdata.pools build --seed 0`) |
+| Generator | branch `data-prep/changes-2-14`. Rendered at `66c5a5f` plus `pipeline/pools.py`. Samples were finalized by the commit that adds this card (see "Changes after rendering") |
+| Seed | 0 (`python -m pipeline.pools build --seed 0`) |
 | Render time | 18.05 h in all: train 3.78 h clean and 9.87 h distorted; val 0.67 h and 1.52 h; test 0.66 h and 1.55 h |
 | Gemini spend | $34.93 in all: $32.15 for the pools and $2.78 in change 9. The cap was $75 |
 | Validator | 0 issues on every file below, with `--manifest data/manifests/split_manifest.csv` |
@@ -29,7 +29,7 @@ mkdir -p pools
 cp -r <build>/pools/* pools/
 for f in <build>/pools_shards/*.tar; do tar -xf "$f" -C pools; done
 tar -xf pools/test_sets.tar -C pools
-python -m ecgdata.validate pools/val/perception.jsonl
+python -m pipeline.validate pools/val/perception.jsonl
 ```
 
 Unpack the images to a local disk rather than a network or synced drive; reading 100,000 images over a network is slow.
@@ -172,13 +172,13 @@ A model that reads the image has to beat these. They answer from the question te
 ## Rebuild
 
 ```sh
-python -m ecgdata.pools build --dest <archive folder>   # renders the 79 shards, resumable
-python -m ecgdata.pools merge
-python -m ecgdata.pools gemini-input --gemini train 20000 --gemini val 2000
-python -m ecgdata.gemini --samples data/pools/train/gemini_input.jsonl --n 20000   # likewise val with --n 2000
+python -m pipeline.pools build --dest <archive folder>   # renders the 79 shards, resumable
+python -m pipeline.pools merge
+python -m pipeline.pools gemini-input --gemini train 20000 --gemini val 2000
+python -m pipeline.gemini --samples data/pools/train/gemini_input.jsonl --n 20000   # likewise val with --n 2000
 mv data/pools/train/gemini_samples.jsonl data/pools/train/gemini.jsonl              # likewise val
-python -m ecgdata.pools check
-python -m ecgdata.pools stats
+python -m pipeline.pools check
+python -m pipeline.pools stats
 ```
 
 Gemini responses are cached by prompt in `data/gemini_cache/`, so a rerun with the cache costs nothing. Without the cache, the reruns produce different wording.

@@ -11,10 +11,10 @@ It holds:
 - `beat_numbering.csv`: which frozen point and box questions are safe to score, given the beat numbering issue in the card.
 - `examples/valid/` and `examples/broken/`: hand-written samples. Every valid example passes the validator, and every broken one fails it.
 
-The validator lives in `ecgdata/validate.py`. Run it with:
+The validator lives in `pipeline/validate.py`. Run it with:
 
 ```sh
-python -m ecgdata.validate <path>
+python -m pipeline.validate <path>
 ```
 
 Any change to the format bumps `contract_version`, and its commit message starts with `contract:`.

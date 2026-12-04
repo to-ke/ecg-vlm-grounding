@@ -2,9 +2,9 @@
 
 This document defines the on-disk format of one ECG image question-answer sample. Data preparation writes samples in this format. Training and evaluation read them.
 
-The format is defined by the models in `ecgdata/contract.py`. `contract/schema.json` is the same format as a JSON Schema, generated from those models. If this document and the code disagree, the code is right, and this document has a bug.
+The format is defined by the models in `pipeline/contract.py`. `contract/schema.json` is the same format as a JSON Schema, generated from those models. If this document and the code disagree, the code is right, and this document has a bug.
 
-Both files are in this repository, so a clone has everything this document names. The code is a convenience. This document and `schema.json` are enough to read and score samples without importing `ecgdata`.
+Both files are in this repository, so a clone has everything this document names. The code is a convenience. This document and `schema.json` are enough to read and score samples without importing `pipeline`.
 
 ## Files
 
@@ -21,8 +21,8 @@ A dataset is one or more `.jsonl` files. Each line is one sample, as a JSON obje
 Run the validator on files or folders:
 
 ```sh
-pip install -r ecgdata/requirements.txt
-python -m ecgdata.validate path/to/dataset/
+pip install -r pipeline/requirements.txt
+python -m pipeline.validate path/to/dataset/
 ```
 
 The command exits with 0 when every sample is valid. Otherwise it exits with 1 and prints one line per problem, in the form `file:line sample_id CODE message`. The codes are listed in [Validator rules](#validator-rules).
@@ -30,7 +30,7 @@ The command exits with 0 when every sample is valid. Otherwise it exits with 1 a
 To read samples in Python as typed objects:
 
 ```python
-from ecgdata.contract import Sample
+from pipeline.contract import Sample
 
 samples = [Sample.model_validate_json(line) for line in open(path) if line.strip()]
 ```
@@ -57,7 +57,7 @@ The model format rounds. On a full page 2200 px wide, one unit in x is 2.2 px, w
 
 Qwen resizes images internally. The 0 to 1000 values are relative to the image size, so the resize does not change them.
 
-**The 0 to 1000 format is confirmed for `Qwen/Qwen3.5-4B` and `Qwen/Qwen3.5-9B`.** `ecgdata/probe_qwen_coords.py` showed each model a synthetic image with a red rectangle and a blue dot, at four sizes (1600×900, 900×1400, 2200×1700, 1280×1280). The prompt was "Locate the red rectangle and the blue dot, output their bbox_2d and point_2d coordinates in JSON format." Decoding was greedy, with thinking off. The script converted each answer to pixels under three hypotheses: 0 to 1000 normalized, absolute pixels of the original image, and absolute pixels of Qwen's resized image. Then it kept the hypothesis with the smallest error. The raw outputs and errors are in `ecgdata/probe_qwen_coords_result.json`.
+**The 0 to 1000 format is confirmed for `Qwen/Qwen3.5-4B` and `Qwen/Qwen3.5-9B`.** `pipeline/probe_qwen_coords.py` showed each model a synthetic image with a red rectangle and a blue dot, at four sizes (1600×900, 900×1400, 2200×1700, 1280×1280). The prompt was "Locate the red rectangle and the blue dot, output their bbox_2d and point_2d coordinates in JSON format." Decoding was greedy, with thinking off. The script converted each answer to pixels under three hypotheses: 0 to 1000 normalized, absolute pixels of the original image, and absolute pixels of Qwen's resized image. Then it kept the hypothesis with the smallest error. The raw outputs and errors are in `pipeline/probe_qwen_coords_result.json`.
 
 | Model | Image size | Shape it answered with | Mean error, 0 to 1000 (px) | Mean error, absolute pixels (px) |
 |-------|------------|------------------------|-----------------------------|----------------------------------|
@@ -175,7 +175,7 @@ A **consistency** group asks for the same measurement of the same beat in the sa
 
 ## Tasks
 
-The task decides the answer type, the unit, and the targets. Use this table for lookup. `TASKS` in `ecgdata/contract.py` is the same table in code.
+The task decides the answer type, the unit, and the targets. Use this table for lookup. `TASKS` in `pipeline/contract.py` is the same table in code.
 
 | `task` | `answer.type` | `value` | `unit` | `targets` | Example `answer.text` |
 |--------|---------------|---------|--------|-----------|-----------------------|
@@ -195,7 +195,7 @@ The task decides the answer type, the unit, and the targets. Use this table for 
 
 ### Measures
 
-`answer.measure` names what an `interval`, `amplitude`, or `measure_steps` answer measures. The measure fixes the unit and the clinical cutoffs used in [Scoring](#scoring). `MEASURES` in `ecgdata/contract.py` is the same table in code.
+`answer.measure` names what an `interval`, `amplitude`, or `measure_steps` answer measures. The measure fixes the unit and the clinical cutoffs used in [Scoring](#scoring). `MEASURES` in `pipeline/contract.py` is the same table in code.
 
 | `measure` | Meaning | `unit` | Clinical cutoffs |
 |-----------|---------|--------|------------------|
@@ -250,7 +250,7 @@ x = X / W
 y = Y / W
 ```
 
-`ecgdata.contract.signal_to_pixel(render, panel, t_s, mv)` computes these steps. For a box, map the four corners of the signal box and take the smallest rectangle that holds them. `ecgdata.contract.signal_box_to_pixel_box` does this.
+`pipeline.contract.signal_to_pixel(render, panel, t_s, mv)` computes these steps. For a box, map the four corners of the signal box and take the smallest rectangle that holds them. `pipeline.contract.signal_box_to_pixel_box` does this.
 
 ## Splits
 
@@ -270,7 +270,7 @@ The split manifest, `data/manifests/split_manifest.csv`, lists every PTB-XL reco
 | `ecg_image_db` | ECG-Image-Database has a real scan or photo of the record. |
 | `ecgbench_patient`, `ecg_image_db_patient` | Another record of the same patient has the reason before the suffix. |
 
-A record can have more than one reason, separated by `;`. To check samples against the manifest as well, run `python -m ecgdata.validate --manifest data/manifests/split_manifest.csv PATH`. A PTB-XL sample then fails E07 when its record is missing from the manifest, when its patient, fold, or split differ from the manifest, or when an excluded record is in `train`.
+A record can have more than one reason, separated by `;`. To check samples against the manifest as well, run `python -m pipeline.validate --manifest data/manifests/split_manifest.csv PATH`. A PTB-XL sample then fails E07 when its record is missing from the manifest, when its patient, fold, or split differ from the manifest, or when an excluded record is in `train`.
 
 ## Validator rules
 
@@ -358,4 +358,4 @@ To convert a pointing error to time and voltage, first convert the predicted poi
 
 ## Changes to this format
 
-Only data preparation changes this format. Every change raises `contract_version`, regenerates `schema.json` with `python -m ecgdata.contract > contract/schema.json`, and goes in a commit whose message starts with `contract:`.
+Only data preparation changes this format. Every change raises `contract_version`, regenerates `schema.json` with `python -m pipeline.contract > contract/schema.json`, and goes in a commit whose message starts with `contract:`.
