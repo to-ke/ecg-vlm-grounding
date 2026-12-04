@@ -1,0 +1,22 @@
+{
+  "train_manifest": "capture/final_freeze/gpu1/data/locked_v1/train.jsonl",
+  "primary_manifest": "capture/monday/gpu2/data/locked_v1/test.jsonl",
+  "prior_predictions": "capture/final_freeze/gpu2/results/phase4/statistical_prior_test.jsonl",
+  "membership": "WaveGround_Analysis/extension/tables/real_membership.csv",
+  "clean_manifest": "capture/monday/derived/real_clean_manifest.jsonl",
+  "real_manifest": "capture/final_freeze/gpu6/data/extended_staging/test_sets/real/samples.jsonl",
+  "models": {
+    "pretrained": {
+      "real": "capture/final_freeze/gpu6/results/realimage/pretrained_v1/real.scored.jsonl",
+      "clean": "capture/final_freeze/gpu6/results/realimage/pretrained_v1/real_clean.scored.jsonl"
+    },
+    "grounding": {
+      "real": "capture/final_freeze/gpu6/results/monday_external_v1/grounding/real/real.scored.jsonl",
+      "clean": "capture/final_freeze/gpu6/results/monday_external_v1/grounding/real/real_clean.scored.jsonl"
+    },
+    "perception": {
+      "real": "capture/final_freeze/gpu2/results/monday_external_v1/perception/real/real.scored.jsonl",
+      "clean": "capture/final_freeze/gpu2/results/monday_external_v1/perception/real/real_clean.scored.jsonl"
+    }
+  }
+}

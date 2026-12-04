@@ -1,0 +1,37 @@
+# Local outputs and evaluation journals
+/runs/
+/results/
+/outputs/
+/checkpoints/
+raw_parts/
+.evaluation.lock
+.pending-*
+.step_*.tmp
+best.tmp
+*.jsonl
+*.jsonl.gz
+*.npz
+*.csv.gz
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.zip
+*.tar.gz
+*.tgz
+*.log
+*.exit
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# Local credentials
+.env
+.env.*
+*.pem
+*.key
+.netrc
+*service-account*.json
+*credentials*.json
+application_default_credentials.json

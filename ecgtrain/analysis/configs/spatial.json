@@ -1,0 +1,34 @@
+{
+  "split": "test",
+  "manifest": "capture/monday/gpu2/data/locked_v1/test.jsonl",
+  "models": {
+    "statistical_prior": "capture/final_freeze/gpu2/results/phase4/statistical_prior_test.jsonl",
+    "gemini": "capture/final_freeze/gpu1/results/phase4/gemini_test_v1.jsonl",
+    "qwen_original": {
+      "raw": "capture/final_freeze/gpu2/results/phase4/qwen_pretrained_test_v1.jsonl",
+      "scored": "capture/final_freeze/gpu2/results/phase4/qwen_pretrained_test_v1.scored.jsonl"
+    },
+    "grounding": {
+      "raw": "capture/final_freeze/gpu1/results/assignment1_v1/perception_fastpatch_v1/adapted/perception/test/adapter-5c5ef41dec6b0638-56f3566f/raw.jsonl",
+      "scored": "capture/final_freeze/gpu1/results/assignment1_v1/perception_fastpatch_v1/adapted/perception/test/adapter-5c5ef41dec6b0638-56f3566f/scored.jsonl"
+    },
+    "perception": {
+      "raw": "capture/final_freeze/gpu3/results/assignment1_v1/ablation_fastpatch_v1/adapted/perception/test/adapter-fc8c445c07edf35c-dd676c08/raw.jsonl",
+      "scored": "capture/final_freeze/gpu3/results/assignment1_v1/ablation_fastpatch_v1/adapted/perception/test/adapter-fc8c445c07edf35c-dd676c08/scored.jsonl"
+    },
+    "exposure": {
+      "raw": "capture/final_freeze/gpu5/results/monday_exposure_v1/perception/test/adapter-c528b4925eca49af-d075dd14/raw.jsonl",
+      "scored": "capture/final_freeze/gpu5/results/monday_exposure_v1/perception/test/adapter-c528b4925eca49af-d075dd14/scored.jsonl"
+    },
+    "grounding_4104": {
+      "raw": "capture/final_freeze/gpu4/results/monday_finalbudget_v1/grounding/perception/test/adapter-e05da36fca808e46-56f3566f/raw.jsonl",
+      "scored": "capture/final_freeze/gpu4/results/monday_finalbudget_v1/grounding/perception/test/adapter-e05da36fca808e46-56f3566f/scored.jsonl"
+    },
+    "perception_4104": {
+      "raw": "capture/final_freeze/gpu5/results/monday_finalbudget_v1/perception/perception/test/adapter-f5d033d40d5558e0-dd676c08/raw.jsonl",
+      "scored": "capture/final_freeze/gpu5/results/monday_finalbudget_v1/perception/perception/test/adapter-f5d033d40d5558e0-dd676c08/scored.jsonl"
+    }
+  },
+  "beat_agreement": "WaveGround_Analysis/beat_agreement/sources/beat_numbering.csv",
+  "panel_assignments": "WaveGround_Analysis/beat_agreement/sources/panel_assignments.csv"
+}

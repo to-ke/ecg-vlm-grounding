@@ -1,0 +1,14 @@
+# Install matching PyTorch and torchvision wheels for your platform first.
+# Production: torch 2.9.1+cu129, torchvision 0.24.1 (see docs/training_configs.md).
+torch
+torchvision
+transformers==5.24.1
+peft==0.22.0
+numpy
+pandas
+pydantic>=2
+pillow
+scikit-learn
+pytest
+accelerate
+safetensors

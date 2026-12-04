@@ -1,0 +1,6 @@
+# Lightweight Gemini baseline environment; install alongside ecgdata/requirements.txt.
+google-genai
+numpy
+pandas
+pydantic>=2
+pillow
