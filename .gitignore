@@ -27,7 +27,5 @@ wandb/
 .DS_Store
 Thumbs.db
 
-# Local-only files
+# Local tools
 .claude/
-/CPH100 Final Proj Proposal.md
-/CLAUDE.local.md
