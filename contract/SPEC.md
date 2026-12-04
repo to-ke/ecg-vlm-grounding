@@ -318,7 +318,7 @@ Training decides the rest, such as loss masking, the pixel budgets to compare, a
 The data is frozen as pools, not as arms. [`DATASET_CARD.md`](DATASET_CARD.md) says where to get the pools, how to unpack them, and the hash of every file. Before you compose an arm:
 
 - **Check the hashes** in the card, so every run uses the same files.
-- **Unpack the images to local disk**, for example `/content` on Colab, not to Drive. Reading 100,000 images from Drive is slow.
+- **Unpack the images to a local disk**, not a network or synced drive. Reading 100,000 images over a network is slow.
 - **Pick files by task.** Each split has `perception.jsonl` (every task except `diagnosis`) and `diagnosis.jsonl`. Train and val also have `gemini.jsonl` for the Gemini ablation.
 - **Know how many unique samples each task has.** Train holds 24,368 diagnosis samples, one per rendered page. Count, rate, and localize have about 24,000 each; layout, point, box, and steps about 48,000; amplitude 73,000; comparison 91,000; interval 114,000. An arm that needs more of a task than this repeats samples. Decide whether that is acceptable, or lower the budget. In particular, a 50,000-sample diagnosis-only arm would show each sample about twice.
 - **Do not use `layout` or `comparison` as evidence that a model reads the image.** Both can be answered from the question alone. See [Known issues](DATASET_CARD.md#known-issues) in the card. Balancing "yes" and "no" does not fix `comparison`, because the cutoff in the question gives the answer away.

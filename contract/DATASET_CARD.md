@@ -5,7 +5,7 @@ The frozen train, val, and test pools, and the four test sets. Every file follow
 | | |
 |-|-|
 | Contract version | 2 |
-| Built | 2026-11-28 to 2026-11-29, on Colab (CPU, 8 ECG-Image-Kit workers) |
+| Built | 2026-11-28 to 2026-11-29, on CPU (8 ECG-Image-Kit workers) |
 | Generator | branch `data-prep/changes-2-14`. Rendered at `66c5a5f` plus `ecgdata/pools.py`. Samples were finalized by the commit that adds this card (see "Changes after rendering") |
 | Seed | 0 (`python -m ecgdata.pools build --seed 0`) |
 | Render time | 18.05 h in all: train 3.78 h clean and 9.87 h distorted; val 0.67 h and 1.52 h; test 0.66 h and 1.55 h |
@@ -15,7 +15,9 @@ The frozen train, val, and test pools, and the four test sets. Every file follow
 
 ## Get the data
 
-Everything is in the shared Google Drive folder `ecg-vlm-grounding/`:
+The generated pools and test sets are not distributed with this repository. Rebuild them from the public source datasets with the commands under "Rebuild" below; the hashes in this card show whether a rebuild matches the files used in the experiments.
+
+A build produces two folders:
 
 - `pools_shards/`: 79 tar archives, one per shard of 400 records, about 25 GB. They hold the images and each shard's `samples.jsonl`.
 - `pools/`: the merged `.jsonl` files, `stats.json`, and `test_sets.tar` (the four test sets with their images).
@@ -24,13 +26,13 @@ Unpack them into one folder. The image paths in the `.jsonl` files then resolve:
 
 ```sh
 mkdir -p pools
-cp -r ecg-vlm-grounding/pools/* pools/
-for f in ecg-vlm-grounding/pools_shards/*.tar; do tar -xf "$f" -C pools; done
+cp -r <build>/pools/* pools/
+for f in <build>/pools_shards/*.tar; do tar -xf "$f" -C pools; done
 tar -xf pools/test_sets.tar -C pools
 python -m ecgdata.validate pools/val/perception.jsonl
 ```
 
-On Colab, mount Drive and read the archives from `/content/drive/MyDrive/ecg-vlm-grounding/`. Unpack them to the local disk (`/content`), not to Drive. Reading 100,000 images from Drive is slow.
+Unpack the images to a local disk rather than a network or synced drive; reading 100,000 images over a network is slow.
 
 Check the hashes below before you report a score, so every result comes from the same files.
 
