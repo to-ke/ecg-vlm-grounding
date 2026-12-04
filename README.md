@@ -56,7 +56,7 @@ python -m ecgdata.validate <path> --manifest data/manifests/split_manifest.csv
 
 ## Authors
 
-Brian Chiu and Kevin Truong, College of Computing, Data Science, and Society.
+Brian Chiu and Kevin Truong - University of California, Berkeley.
 
 ## License
 
